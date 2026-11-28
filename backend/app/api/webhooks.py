@@ -31,7 +31,7 @@ def require_webhook(x_webhook_secret: str | None = Header(default=None), db: Ses
     secret = get_settings().n8n_webhook_secret
     if len(secret) < MIN_SECRET_CHARS:  # falha fechado: sem segredo forte configurado, os webhooks não existem
         raise HTTPException(503, f"Webhooks desligados: defina N8N_WEBHOOK_SECRET com {MIN_SECRET_CHARS}+ caracteres")
-    if not x_webhook_secret or not secrets.compare_digest(x_webhook_secret, secret):
+    if not x_webhook_secret or not secrets.compare_digest(x_webhook_secret.encode(), secret.encode()):
         audit(db, "n8n", "webhook_denied", {})  # nunca registra o valor recebido
         db.commit()
         raise HTTPException(401, "Segredo de webhook inválido")
@@ -61,29 +61,31 @@ def webhook_create_task(body: WebhookTaskIn, response: Response,
         raise HTTPException(400, f"input acima de {MAX_INPUT_CHARS} caracteres")
     clean_input = {k: v for k, v in body.input.items() if k not in RESERVED_INPUT_KEYS}
 
-    db.add(WebhookReceipt(key=idempotency_key, source="n8n"))
-    try:
-        db.commit()  # reserva a chave: a restrição única decide a corrida entre dois envios simultâneos
-    except IntegrityError:
+    # Recibo e tarefa nascem na MESMA transação: ou existem os dois ou nenhum (nunca um recibo órfão que bloqueie o
+    # reenvio). A chave primária única decide a corrida; quem perde recebe a tarefa do vencedor.
+    def existing_response():
         db.rollback()
         existing = db.get(WebhookReceipt, idempotency_key)
         if existing is None or existing.task_id is None:
-            raise HTTPException(409, "Envio com esta Idempotency-Key ainda em processamento; tente de novo") from None
+            raise HTTPException(409, "Envio com esta Idempotency-Key ainda em processamento; tente de novo")
         response.status_code = 200
         return WebhookTaskOut.model_validate({**s.TaskOut.model_validate(db.get(Task, existing.task_id)).model_dump(),
                                               "duplicate": True})
+
+    receipt = WebhookReceipt(key=idempotency_key, source="n8n")
+    db.add(receipt)
     try:
+        db.flush()
         task = create_task(db, body.agent_key, body.description, priority=body.priority, input=clean_input,
-                           actor="n8n")
-    except TaskError as exc:
-        db.rollback()
-        db.delete(db.get(WebhookReceipt, idempotency_key))  # falhou: a mesma chave pode ser reenviada corrigida
+                           actor="n8n", commit=False)
+        receipt.task_id = task.id
+        audit(db, "n8n", "webhook_task_created", {"task_id": task.id, "agent": task.agent_key})
         db.commit()
+    except IntegrityError:
+        return existing_response()
+    except TaskError as exc:
+        db.rollback()  # leva o recibo junto: a mesma chave pode ser reenviada corrigida
         raise HTTPException(400, str(exc)) from exc
-    receipt = db.get(WebhookReceipt, idempotency_key)
-    receipt.task_id = task.id
-    audit(db, "n8n", "webhook_task_created", {"task_id": task.id, "agent": task.agent_key})
-    db.commit()
     return WebhookTaskOut.model_validate({**s.TaskOut.model_validate(task).model_dump(), "duplicate": False})
 
 

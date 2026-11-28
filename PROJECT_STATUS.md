@@ -106,6 +106,12 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - Mutação: 15 quebras deliberadas (lista de autorizados ignorada, grupo e bot atendidos, aprovar sem código, código não conferido, reutilizável, sem expiração, aviso repetido, aviso marcado antes de enviar, Markdown ligado, erro de rede com URL, log do httpx ligado, auditoria com texto, nota sem limite) → pegas. **3 escaparam na primeira rodada** (erro com URL, log do httpx, auditoria com texto): os testes eram fracos; reforcei e repeti. Arquivo restaurado com `cmp`.
 - **Não verificado:** Telegram real (token, entrega de mensagens, `getUpdates` real), mais de uma instância do bot, reinício com códigos pendentes.
 
+## Fase 12b — correções da revisão (2026-11-28)
+- Origem: revisão independente (2 revisores, somente leitura) sobre a pilha de PRs. Nenhum achado crítico. Corrigidos 6 achados de gravidade alta/média (ver CHANGELOG).
+- Backend: `python -m pytest -q` → **362 passed, 3 skipped** (345 + 17). Mutação: 12 quebras (reserva, trava de orçamento, claim atômico, aprovar cancelada, decisão atômica, entrada sobrescrevendo, cancelar sem rejeitar, `isdigit`, bot sem proteção, log com texto, recibo antes da tarefa, comparação não ASCII) → pegas; arquivos restaurados com `cmp`.
+- **Ainda em aberto da revisão (não corrigidos):** bloqueio de login só por IP e sem limite por usuário; mensagem de aprovação do Telegram sem agente/valores (depende de decisão do proprietário); `/docs` público; `policy.is_risky` sensível a maiúsculas (sem impacto hoje); sessões e auditoria sem limpeza/limite de taxa; custo possivelmente subcontado em chamadas que expiram e nos tokens de raciocínio do Gemini (hipótese); TOCTOU do download (exige acesso ao disco); `_confirmations` sem limpeza; `ollama_url` em `/settings`.
+- **Não verificado:** a trava entre processos do PostgreSQL (`pg_advisory_xact_lock`) só foi exercitada em linha de código; o teste de concorrência usa threads em um único processo.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.

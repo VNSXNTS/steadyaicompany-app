@@ -1,8 +1,9 @@
 """Fila de tarefas: criação, execução com tentativas, aprovações e histórico."""
 import logging
+import threading
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -11,6 +12,8 @@ from app.services import agent_tools, costs, experiments, policy
 from app.services.llm import LLMProvider, get_fallback_provider, get_provider
 
 logger = logging.getLogger("steady.tasks")
+_budget_lock = threading.Lock()  # serializa "checar orçamento + reservar" neste processo
+_ADVISORY_KEY = 7_202_611  # no PostgreSQL, a mesma trava vale entre processos (pg_advisory_xact_lock)
 
 
 class TaskError(Exception):
@@ -34,6 +37,7 @@ def create_task(
     action: str | None = None,
     depends_on: list[int] | None = None,
     input: dict | None = None,
+    commit: bool = True,
     due_at: datetime | None = None,
     actor: str = "system",
 ) -> Task:
@@ -67,12 +71,15 @@ def create_task(
     if needs_approval:
         db.add(Approval(
             task_id=task.id, action=action,
-            details={"agent": agent_key, "description": description, **(input or {})},
+            details={"agent": agent_key, "description": description, "input": input or {}},
             consequences=policy.consequences_for(action),
         ))
         add_log(db, task, "awaiting_approval", policy.consequences_for(action))
     audit(db, actor, "task_created", {"task_id": task.id, "agent": agent_key, "action": action})
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()  # quem chamou fecha a transação junto com o resto (ex.: recibo do webhook)
     return task
 
 
@@ -96,6 +103,25 @@ def next_runnable(db: Session) -> Task | None:
     return None
 
 
+def _claim(db: Session, task: Task) -> None:
+    """pendente -> rodando em UM comando condicional: dois pedidos simultâneos nunca rodam a mesma tarefa duas vezes."""
+    res = db.execute(update(Task).where(Task.id == task.id, Task.status == TaskStatus.PENDING)
+                     .values(status=TaskStatus.RUNNING))
+    db.commit()
+    if res.rowcount != 1:
+        db.refresh(task)
+        raise TaskError(f"Só tarefas pendentes podem rodar (status atual: {task.status})")
+    db.refresh(task)
+
+
+def _release(db: Session, task: Task) -> None:
+    """Desfaz o claim quando a tarefa não pôde rodar (ex.: orçamento): continua pendente, nada consumido."""
+    db.rollback()
+    db.execute(update(Task).where(Task.id == task.id, Task.status == TaskStatus.RUNNING).values(status=TaskStatus.PENDING))
+    db.commit()
+    db.refresh(task)
+
+
 def run_task(db: Session, task: Task, provider: LLMProvider | None = None) -> Task:
     if task.status != TaskStatus.PENDING:
         raise TaskError(f"Só tarefas pendentes podem rodar (status atual: {task.status})")
@@ -107,19 +133,41 @@ def run_task(db: Session, task: Task, provider: LLMProvider | None = None) -> Ta
 
     tool = (task.input or {}).get("tool")
     if tool:
+        _claim(db, task)
         return _run_tool_task(db, task, agent, tool)
 
     provider = provider or get_provider()
+    _claim(db, task)
+    try:
+        provider, reservation = _choose_provider_and_reserve(db, task, provider)
+    except TaskError:
+        _release(db, task)
+        raise
+    return _execute(db, task, agent, provider, reservation)
+
+
+def _choose_provider_and_reserve(db: Session, task: Task, provider: LLMProvider):
+    """Aplica a guarda de orçamento e, para provedor pago, RESERVA o pior caso dentro da mesma trava: a segunda
+    tarefa simultânea já enxerga a reserva da primeira (antes, só o gasto já gravado contava)."""
+    reservation = None
 
     # Nenhum provedor pago roda sem orçamento autorizado (AI_MONTHLY_BUDGET_USD), sem configuração completa ou se a
     # chamada, no pior caso, estourar o orçamento. A tarefa continua pendente: nada é consumido nem marcado como feito.
     if provider.paid:
         reason = provider.blocked_reason()
         if reason is None:
-            spent, budget = costs.month_spend_micro_usd(db), costs.budget_micro_usd()
-            if spent >= budget or spent + provider.estimate_max_cost_micro_usd(task.description) > budget:
-                reason = (f"Provedor pago '{provider.name}' bloqueado: orçamento mensal de IA não autorizado, "
-                          "esgotado ou insuficiente para o pior caso desta chamada")
+            with _budget_lock:
+                if db.get_bind().dialect.name == "postgresql":
+                    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _ADVISORY_KEY})
+                spent, budget = costs.month_spend_micro_usd(db), costs.budget_micro_usd()
+                worst = provider.estimate_max_cost_micro_usd(task.description)
+                if spent >= budget or spent + worst > budget:
+                    reason = (f"Provedor pago '{provider.name}' bloqueado: orçamento mensal de IA não autorizado, "
+                              "esgotado ou insuficiente para o pior caso desta chamada")
+                else:
+                    reservation = costs.reserve(db, task_id=task.id, provider=provider.name, model=provider.model,
+                                                cost_micro_usd=worst)
+                db.commit()  # grava a reserva (e solta a trava do PostgreSQL) antes de qualquer chamada externa
         if reason is not None:
             try:
                 fallback = get_fallback_provider()
@@ -129,9 +177,11 @@ def run_task(db: Session, task: Task, provider: LLMProvider | None = None) -> Ta
                 raise TaskError(reason)
             add_log(db, task, "fallback", f"{reason}; usando a reserva gratuita '{fallback.name}'")
             provider = fallback
+    return provider, reservation
 
+
+def _execute(db: Session, task: Task, agent: Agent, provider: LLMProvider, reservation) -> Task:
     max_attempts = get_settings().max_task_attempts
-    task.status = TaskStatus.RUNNING
     task.attempts += 1
     add_log(db, task, "started", f"tentativa {task.attempts}/{max_attempts}")
     db.commit()
@@ -141,15 +191,14 @@ def run_task(db: Session, task: Task, provider: LLMProvider | None = None) -> Ta
                        "prompt_tokens": result.prompt_tokens, "completion_tokens": result.completion_tokens}
         task.error = None
         task.status = TaskStatus.COMPLETED
-        costs.record_usage(db, task_id=task.id, provider=provider.name, model=provider.model,
-                           prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
-                           cost_micro_usd=provider.cost_micro_usd(result.prompt_tokens, result.completion_tokens),
-                           ok=True)
+        costs.settle(db, reservation, task_id=task.id, provider=provider.name, model=provider.model,
+                     prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
+                     cost_micro_usd=provider.cost_micro_usd(result.prompt_tokens, result.completion_tokens), ok=True)
         add_log(db, task, "completed")
     except Exception as exc:  # falha do provedor: tenta de novo até o limite
         task.error = f"{type(exc).__name__}: {exc}"
-        costs.record_usage(db, task_id=task.id, provider=provider.name, model=provider.model,
-                           prompt_tokens=0, completion_tokens=0, cost_micro_usd=0, ok=False)
+        costs.settle(db, reservation, task_id=task.id, provider=provider.name, model=provider.model,
+                     prompt_tokens=0, completion_tokens=0, cost_micro_usd=0, ok=False)
         logger.warning("falha do provedor de IA", extra={"task_id": task.id, "provider": provider.name})
         if task.attempts >= max_attempts:
             task.status = TaskStatus.FAILED
@@ -206,11 +255,18 @@ def decide_approval(db: Session, approval_id: int, decision: str, note: str = ""
             raise TaskError("Aprovação bloqueada: " + " | ".join(blockers))
         audit(db, "admin", "experiment_approval_revalidated", {"approval_id": approval.id, "experiment_id": gate_exp.id})
 
-    approval.status = decision
-    approval.decision_note = note
-    approval.decided_at = datetime.now(timezone.utc)
-
     task = db.get(Task, approval.task_id) if approval.task_id else None
+    if decision == "approved" and task is not None and task.status != TaskStatus.AWAITING_APPROVAL:
+        raise TaskError(f"A tarefa #{task.id} não aguarda mais aprovação (estado: {task.status}); não dá para aprovar")
+
+    # Decisão atômica: só uma decisão vence, mesmo com painel e Telegram (ou dois cliques) ao mesmo tempo.
+    won = db.execute(update(Approval).where(Approval.id == approval.id, Approval.status == "pending")
+                     .values(status=decision, decision_note=note, decided_at=datetime.now(timezone.utc)))
+    if won.rowcount != 1:
+        db.rollback()
+        raise TaskError("Aprovação já decidida")
+    db.refresh(approval)
+
     if task is not None:
         if decision == "approved":
             task.status = TaskStatus.PENDING  # agora pode entrar na fila

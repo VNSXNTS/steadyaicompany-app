@@ -1,7 +1,9 @@
 import mimetypes
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -146,6 +148,8 @@ def cancel_task(task_id: int, db: Session = Depends(get_db)):
     if task.status in ("completed", "cancelled"):
         raise HTTPException(400, f"Tarefa já está {task.status}")
     task.status = "cancelled"
+    for ap in db.scalars(select(Approval).where(Approval.task_id == task.id, Approval.status == "pending")):
+        ap.status, ap.decision_note, ap.decided_at = "rejected", "Tarefa cancelada", datetime.now(timezone.utc)
     audit(db, "admin", "task_cancelled", {"task_id": task.id})
     db.commit()
     return task

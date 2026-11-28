@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+### Fase 12b — Correções da revisão independente
+- **Orçamento de IA:** a chamada paga agora RESERVA o pior caso antes de sair (trava no processo e `pg_advisory_xact_lock` no PostgreSQL); a segunda tarefa simultânea enxerga a reserva da primeira. A reserva vira o custo real ao terminar; se o processo cair no meio, ela continua contando (erra para o lado seguro). Antes, duas tarefas simultâneas passavam a guarda e estouravam o orçamento (US$ 1,20 gastos para US$ 1,00).
+- **Execução dupla:** `pendente -> rodando` é um UPDATE condicional; dois pedidos para a mesma tarefa não chamam o provedor duas vezes.
+- **Cancelar x aprovar:** cancelar rejeita a aprovação pendente; aprovar tarefa que não aguarda aprovação é recusado.
+- **Aprovação decide uma vez só:** UPDATE condicional em vez de ler-e-gravar; painel e Telegram simultâneos não se sobrepõem.
+- **Texto da aprovação:** a `input` da tarefa fica aninhada em `details.input` e não sobrescreve mais `description`/`agent` nem escolhe `product_id`/`experiment_id`. Efeito visível no painel: a entrada aparece dentro de `input`.
+- **Telegram:** números só ASCII de 1 a 9 dígitos; uma mensagem ruim não derruba o bot (só a classe do erro vai para o log).
+- **Webhook:** recibo e tarefa na mesma transação (sem recibo órfão que gere 409 para sempre); segredo com caractere não ASCII dá 401, não 500.
+- Testes: +17 em `test_correcoes_12b.py`.
 ### Fase 12 — Telegram
 - `app/services/telegram_bot.py`: bot por long polling (`python -m app.services.telegram_bot`), avisos de aprovação pendente (uma vez por aprovação) e comandos `/pendentes /ver /aprovar /confirmar /rejeitar /alterar /id`. Aprovar exige código de uso único (2 min, preso a usuário e aprovação); usa o mesmo `decide_approval` do painel.
 - Falha fechada: sem token o bot não roda; sem `TELEGRAM_ALLOWED_USER_IDS` ignora todos; só conversa privada. Token fora de log, erro e auditoria. `/settings` mostra o estado sem segredos. `docs/TELEGRAM.md`.
