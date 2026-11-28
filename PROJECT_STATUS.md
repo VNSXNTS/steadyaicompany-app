@@ -110,7 +110,8 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - Origem: revisão independente (2 revisores, somente leitura) sobre a pilha de PRs. Nenhum achado crítico. Corrigidos 6 achados de gravidade alta/média (ver CHANGELOG).
 - Backend: `python -m pytest -q` → **362 passed, 3 skipped** (345 + 17). Mutação: 12 quebras (reserva, trava de orçamento, claim atômico, aprovar cancelada, decisão atômica, entrada sobrescrevendo, cancelar sem rejeitar, `isdigit`, bot sem proteção, log com texto, recibo antes da tarefa, comparação não ASCII) → pegas; arquivos restaurados com `cmp`.
 - **Ainda em aberto da revisão (não corrigidos):** bloqueio de login só por IP e sem limite por usuário; mensagem de aprovação do Telegram sem agente/valores (depende de decisão do proprietário); `/docs` público; `policy.is_risky` sensível a maiúsculas (sem impacto hoje); sessões e auditoria sem limpeza/limite de taxa; custo possivelmente subcontado em chamadas que expiram e nos tokens de raciocínio do Gemini (hipótese); TOCTOU do download (exige acesso ao disco); `_confirmations` sem limpeza; `ollama_url` em `/settings`.
-- **Não verificado:** a trava entre processos do PostgreSQL (`pg_advisory_xact_lock`) só foi exercitada em linha de código; o teste de concorrência usa threads em um único processo.
+- PostgreSQL 16 real: suíte inteira → **365 passed, 0 skipped**; o comando `pg_advisory_xact_lock` executou sem erro nos testes de orçamento.
+- **Não verificado:** a exclusão entre processos (vários workers) com PostgreSQL; os testes de concorrência usam threads de um único processo. Com SQLite, rode um único processo.
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
