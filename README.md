@@ -67,3 +67,6 @@ Peça ao CEO o roteiro `steady_payoff_release` (painel: Tarefas → Roteiro). El
 
 ## Relatórios financeiros
 Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resumo, vendas, despesas). Detalhes, fórmulas e limites em `docs/RELATORIOS.md`.
+### Landing page do Steady Payoff (Fase 14)
+Em Agentes → Sales Manager → Nova tarefa, ferramenta `steady_payoff_landing`, entrada:
+`{"price_cents": 1900, "refund_days": 14, "business_name": "Sua Empresa", "contact_email": "suporte@seudominio.com", "checkout_url": "https://...", "updated_on": "2026-11-29"}` (valores de exemplo: preço, prazo e empresa são decisões suas; `checkout_url` é opcional). Depois, no Quality Guardian, `review_landing` com `{"product_task_id": <id da tarefa anterior>, "attested": {"professional_review": true, "test_purchase": true}}` só depois de você ter feito essas duas coisas. Nada é publicado.
