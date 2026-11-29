@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.security import require_admin
 from app.database.session import get_db
-from app.models.entities import Agent, Approval, Expense, Experiment, Product, Sale, Task, TaskLog
+from app.models.entities import Agent, Approval, Expense, Experiment, Product, Sale, Task, TaskLog, TaskStatus
 from app.schemas import schemas as s
 from app.services import agent_tools, ceo, communication, costs, experiments, metrics, policy
 from app.services.llm import get_provider
@@ -54,6 +54,23 @@ def get_pipelines():
              "steps": [{"agent_key": st[0], "risky": policy.is_risky(st[3])} for st in steps],
              "uses_tools": any(len(st) > 4 and "tool" in st[4] for st in steps)}
             for k, steps in ceo.PIPELINES.items()]
+
+
+@router.get("/products/{product_id}/release")
+def product_release(product_id: int, db: Session = Depends(get_db)):
+    """Pacote de entrega mais recente ligado ao produto (tarefa release_bundle concluída com input.product_id).
+    Devolve só o caminho de download autenticado; o arquivo é conferido por SHA-256 ao baixar."""
+    if db.get(Product, product_id) is None:
+        raise HTTPException(404, "Produto não encontrado")
+    tasks = db.scalars(select(Task).where(Task.agent_key == "product_creator", Task.status == TaskStatus.COMPLETED)
+                       .order_by(Task.id.desc())).all()
+    for t in tasks:
+        out = t.output or {}
+        if out.get("tool") == "release_bundle" and (t.input or {}).get("product_id") == product_id and out.get("files"):
+            rec = out["files"][0]
+            return {"product_id": product_id, "task_id": t.id, "file": rec,
+                    "download_url": f"/tasks/{t.id}/files/0", "members": (out.get("result") or {}).get("members", [])}
+    raise HTTPException(404, "Nenhum pacote de entrega aprovado para este produto")
 
 
 @router.get("/tasks/{task_id}/files/{index}")

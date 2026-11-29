@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Fase 13 — Steady Payoff integrado (planilha + guia PDF + pacote de entrega)
+- Ferramentas novas (sem IA, rede ou custo): `steady_payoff_guide` (product_creator, PDF em inglês dos EUA via reportlab, números do exemplo vindos do mesmo cálculo independente da revisão da planilha), `review_pdf` (quality_guardian: arquivo+SHA-256, legibilidade, ≥3 páginas, seções, aviso "não é aconselhamento", dados de EXEMPLO, números do exemplo, frases proibidas) e `release_bundle` (monta `Steady-Payoff-Bundle.zip` com planilha, guia e `CHECKSUMS.txt` SÓ se as duas revisões estão `approved` e são dos mesmos arquivos empacotados; recheca o SHA-256 no disco).
+- Roteiro novo `steady_payoff_release` (5 etapas, sem etapa de risco). O roteiro `steady_payoff_build` não mudou.
+- `GET /products/{id}/release`: pacote mais recente ligado ao produto (`input.product_id` do `release_bundle`) com link de download autenticado; o download confere o SHA-256. Empacotar NÃO publica o produto.
+- Dependências novas: `reportlab` e `pypdf` (Python puro).
+- Testes: +17 em `test_fase13_release.py`; `test_panel_api.py` ajustado (14 ferramentas).
 ### Fase 12b — Correções da revisão independente
 - **Orçamento de IA:** a chamada paga agora RESERVA o pior caso antes de sair (trava no processo e `pg_advisory_xact_lock` no PostgreSQL); a segunda tarefa simultânea enxerga a reserva da primeira. A reserva vira o custo real ao terminar; se o processo cair no meio, ela continua contando (erra para o lado seguro). Antes, duas tarefas simultâneas passavam a guarda e estouravam o orçamento (US$ 1,20 gastos para US$ 1,00).
 - **Execução dupla:** `pendente -> rodando` é um UPDATE condicional; dois pedidos para a mesma tarefa não chamam o provedor duas vezes.

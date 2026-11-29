@@ -113,6 +113,12 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - PostgreSQL 16 real: suíte inteira → **365 passed, 0 skipped**; o comando `pg_advisory_xact_lock` executou sem erro nos testes de orçamento.
 - **Não verificado:** a exclusão entre processos (vários workers) com PostgreSQL; os testes de concorrência usam threads de um único processo. Com SQLite, rode um único processo.
 
+## Fase 13 — Steady Payoff integrado (2026-11-28)
+- Backend SQLite: `python -m pytest -q` → **379 passed, 3 skipped** (362 + 17 novos). PostgreSQL 16 real (`TEST_DATABASE_URL`): **382 passed, 0 skipped**.
+- Prova de mutação: 13 mutações (hash da revisão, veredito, comparação de SHA revisado × empacotado, recheca em disco, frases proibidas, números do exemplo, páginas, aviso, `product_id`, filtro por produto, dependências do roteiro, checksums, ligação das etapas). Duas escaparam (páginas e filtro por produto); testes reforçados e as duas passaram a ser pegas.
+- Operacional: guia PDF gerado e lido de volta com pypdf; pacote ZIP com checksums conferidos; roteiro de ponta a ponta com LibreOffice real, sem aprovação e sem IA.
+- NÃO verificado: abrir o PDF/XLSX em leitor humano (Acrobat, Excel); aparência visual do PDF (só texto extraído); frontend não foi reexecutado (nenhuma mudança nele; a lista de roteiros vem da API); entrega ao cliente (depende de checkout/gateway do proprietário); texto do guia não passou por revisão jurídica.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.
