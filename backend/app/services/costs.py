@@ -21,6 +21,27 @@ def record_usage(db: Session, *, task_id: int | None, provider: str, model: str,
                    completion_tokens=completion_tokens, cost_micro_usd=cost_micro_usd, ok=ok))
 
 
+def reserve(db: Session, *, task_id: int | None, provider: str, model: str, cost_micro_usd: int) -> AIUsage:
+    """Reserva o pior caso ANTES da chamada paga. Fica `ok=False` até a chamada terminar; se o processo cair no meio,
+    a reserva permanece e continua contando no orçamento (erra para o lado seguro)."""
+    row = AIUsage(task_id=task_id, provider=provider, model=model, prompt_tokens=0, completion_tokens=0,
+                  cost_micro_usd=cost_micro_usd, ok=False)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def settle(db: Session, reservation: AIUsage | None, *, task_id: int | None, provider: str, model: str,
+           prompt_tokens: int, completion_tokens: int, cost_micro_usd: int, ok: bool) -> None:
+    """Troca a reserva pelo uso real. Sem reserva (modelo local), grava uma linha nova como antes."""
+    if reservation is None:
+        record_usage(db, task_id=task_id, provider=provider, model=model, prompt_tokens=prompt_tokens,
+                     completion_tokens=completion_tokens, cost_micro_usd=cost_micro_usd, ok=ok)
+        return
+    reservation.prompt_tokens, reservation.completion_tokens = prompt_tokens, completion_tokens
+    reservation.cost_micro_usd, reservation.ok = cost_micro_usd, ok
+
+
 def month_spend_micro_usd(db: Session) -> int:
     return db.scalar(
         select(func.coalesce(func.sum(AIUsage.cost_micro_usd), 0)).where(AIUsage.created_at >= month_start())

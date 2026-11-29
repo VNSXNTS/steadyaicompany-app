@@ -11,6 +11,7 @@ Regras de segurança (todas cobertas por testes):
 - Sem Markdown/HTML nas mensagens (texto puro), para não interpretar conteúdo de tarefa como formatação.
 """
 import logging
+import re
 import secrets
 import time
 
@@ -83,7 +84,8 @@ def _describe(a: Approval) -> str:
 
 
 def _arg_id(parts: list[str]) -> int | None:
-    return int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+    # só dígitos ASCII e até 9: isdigit() aceita "²", e números enormes estouram o banco
+    return int(parts[1]) if len(parts) > 1 and re.fullmatch(r"[0-9]{1,9}", parts[1]) else None
 
 
 def _decide(db: Session, user_id: int, approval_id: int, decision: str, note: str) -> str:
@@ -168,6 +170,17 @@ def handle_update(db: Session, client, update: dict) -> None:
     client.send_message(chat_id, handle_command(db, user_id, text))
 
 
+def safe_handle_update(db: Session, client, update: dict) -> None:
+    """Uma mensagem ruim nunca derruba o bot (e, como o offset já avançou, não é reentregue em ciclo)."""
+    try:
+        handle_update(db, client, update)
+    except TelegramError:
+        raise  # rede fora: o laço principal espera e tenta de novo
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        logger.error("erro ao tratar uma mensagem: %s", type(exc).__name__)  # só a classe: nada do conteúdo
+
+
 # ---- avisos ----
 def notify_pending(db: Session, client) -> int:
     """Avisa cada usuário autorizado de cada aprovação pendente, uma vez só. Devolve quantas aprovações avisou."""
@@ -208,7 +221,7 @@ def run_forever(poll_seconds: int = 25) -> None:  # pragma: no cover - laço de 
                 notify_pending(db, client)
                 for upd in client.get_updates(offset, poll_seconds):
                     offset = upd["update_id"] + 1
-                    handle_update(db, client, upd)
+                    safe_handle_update(db, client, upd)
             backoff = 1
         except TelegramError as exc:  # modo reduzido: o resto do sistema segue sem o bot
             logger.warning("telegram indisponível: %s", exc)
