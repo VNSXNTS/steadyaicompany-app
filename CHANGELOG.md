@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Fase 14 — Landing page, políticas e checklist de 20 itens
+- `app/services/landing.py` + ferramentas `steady_payoff_landing` (sales_manager) e `review_landing` (quality_guardian). A primeira gera `index.html`, `refund.html` e `privacy.html` (inglês dos EUA, sem script nem recurso externo). Preço, prazo de reembolso, nome da empresa, e-mail e data NÃO têm valor padrão: vêm da entrada da tarefa e, sem eles, nada é gerado. Texto do proprietário é escapado em HTML.
+- Botão de compra só existe com `checkout_url` https; sem ele a página diz que o checkout ainda não está aberto. Sem depoimento, nota, contagem de clientes, escassez ou promessa; o único valor em dólar da página é o preço.
+- Checklist de 20 itens: 18 verificados no HTML (aviso de não ser aconselhamento, sem garantia/prova social/urgência, resultados variam, exemplo identificado, preço, entrega descrita, reembolso e privacidade ligados e coerentes, contato e empresa, não afiliação, título/descrição/H1, lang e viewport, botão honesto, sem script/iframe/externo, alt e links internos) e 2 que só passam se o proprietário atestar (`attested.professional_review`, `attested.test_purchase`). Sem os 2 atestados o veredito é `approved_with_gaps`, nunca `approved`.
+- Os textos de política são MODELOS e exigem revisão de um profissional qualificado. Nada é publicado.
+- Testes: +62 em `test_fase14_landing.py`; `test_panel_api.py` ajustado (16 ferramentas).
 ### Fase 13 — Steady Payoff integrado (planilha + guia PDF + pacote de entrega)
 - Ferramentas novas (sem IA, rede ou custo): `steady_payoff_guide` (product_creator, PDF em inglês dos EUA via reportlab, números do exemplo vindos do mesmo cálculo independente da revisão da planilha), `review_pdf` (quality_guardian: arquivo+SHA-256, legibilidade, ≥3 páginas, seções, aviso "não é aconselhamento", dados de EXEMPLO, números do exemplo, frases proibidas) e `release_bundle` (monta `Steady-Payoff-Bundle.zip` com planilha, guia e `CHECKSUMS.txt` SÓ se as duas revisões estão `approved` e são dos mesmos arquivos empacotados; recheca o SHA-256 no disco).
 - Roteiro novo `steady_payoff_release` (5 etapas, sem etapa de risco). O roteiro `steady_payoff_build` não mudou.

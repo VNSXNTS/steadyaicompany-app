@@ -119,6 +119,13 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - Operacional: guia PDF gerado e lido de volta com pypdf; pacote ZIP com checksums conferidos; roteiro de ponta a ponta com LibreOffice real, sem aprovação e sem IA.
 - NÃO verificado: abrir o PDF/XLSX em leitor humano (Acrobat, Excel); aparência visual do PDF (só texto extraído); frontend não foi reexecutado (nenhuma mudança nele; a lista de roteiros vem da API); entrega ao cliente (depende de checkout/gateway do proprietário); texto do guia não passou por revisão jurídica.
 
+## Fase 14 — Landing page e checklist de 20 itens (2026-11-29)
+- Backend SQLite: `python -m pytest -q` → **441 passed, 3 skipped** (379 + 62 novos). PostgreSQL 16 real (`TEST_DATABASE_URL`): **444 passed, 0 skipped**.
+- Prova de mutação: 31 violações no HTML (uma ou mais por item do checklist) e 13 mutações no código (validação de preço, prazo e checkout, escape de HTML, itens 2/5/7/17, atestado manual, hash do arquivo). Primeira rodada: 5 escaparam (item 6 passava só por causa do domínio `.example` do e-mail; itens 8, 9, 10 e 11 por mutação que não removia todas as ocorrências); a checagem 6 foi apertada ("example data") e as mutações corrigidas; todas pegas.
+- Operacional: gera 3 páginas com SHA-256, revisão lê os arquivos de volta e reprova adulteração por hash e por conteúdo, download pelo endpoint existente.
+- NÃO verificado: aparência no navegador e no celular (só HTML lido por parser); acessibilidade além de alt/lang/viewport; revisão jurídica dos textos de reembolso e privacidade (itens 19 e 20 dependem de você); checkout real; hospedagem e domínio. A página não foi publicada.
+- Decisões suas necessárias: preço, prazo de reembolso, nome da empresa, e-mail de suporte, link de checkout.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.
