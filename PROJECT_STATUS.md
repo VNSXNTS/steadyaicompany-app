@@ -126,7 +126,8 @@ NÃO verificado: PDF e CSV abertos em Excel/Calc/celular; muitos milhares de lin
 - Backend SQLite: `python -m pytest -q` → **441 passed, 3 skipped** (379 + 62 novos). PostgreSQL 16 real (`TEST_DATABASE_URL`): **444 passed, 0 skipped**.
 - Prova de mutação: 31 violações no HTML (uma ou mais por item do checklist) e 13 mutações no código (validação de preço, prazo e checkout, escape de HTML, itens 2/5/7/17, atestado manual, hash do arquivo). Primeira rodada: 5 escaparam (item 6 passava só por causa do domínio `.example` do e-mail; itens 8, 9, 10 e 11 por mutação que não removia todas as ocorrências); a checagem 6 foi apertada ("example data") e as mutações corrigidas; todas pegas.
 - Operacional: gera 3 páginas com SHA-256, revisão lê os arquivos de volta e reprova adulteração por hash e por conteúdo, download pelo endpoint existente.
-- NÃO verificado: aparência no navegador e no celular (só HTML lido por parser); acessibilidade além de alt/lang/viewport; revisão jurídica dos textos de reembolso e privacidade (itens 19 e 20 dependem de você); checkout real; hospedagem e domínio. A página não foi publicada.
+- Rebase sobre a `main` (branch `feature/fase-14-landing-v2`): SQLite 460 passed/3 skipped. Aparência conferida no Chromium (desktop 1280 e celular 390, dados de exemplo): sem rolagem horizontal e sem erro de console; leitura humana de layout feita só por mim em captura.
+- NÃO verificado: aparência em navegadores reais do proprietário e outros tamanhos; acessibilidade além de alt/lang/viewport; revisão jurídica dos textos de reembolso e privacidade (itens 19 e 20 dependem de você); checkout real; hospedagem e domínio. A página não foi publicada.
 - Decisões suas necessárias: preço, prazo de reembolso, nome da empresa, e-mail de suporte, link de checkout.
 
 ## Problemas conhecidos
