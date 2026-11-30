@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 18 – preparação de produção] 
+- Novo `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, `docs/PRODUCAO.md`.
+- App: cabeçalhos de segurança em toda resposta; HSTS só em produção.
+- Testes `test_fase18_producao.py` (estrutura; **nada foi executado em Docker/Caddy**).
+
 ## Unreleased
 ### Fase 17b — Correções de segurança da revisão (sem custo, sem mudar o uso normal)
 - Sessões vencidas e tentativas de login antigas sem bloqueio ativo são apagadas (na partida e a cada login); a auditoria não é tocada.

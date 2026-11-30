@@ -70,3 +70,5 @@ Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resum
 
 ## Testes
 Como rodar, números reais e a lista do que **não** está testado: `docs/TESTES.md`.
+
+Produção (preparação sem custo, **não executada em Docker**): [docs/PRODUCAO.md](docs/PRODUCAO.md).
