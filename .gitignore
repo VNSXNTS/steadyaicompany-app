@@ -10,3 +10,4 @@ frontend/dist/
 
 # resíduo do build do TypeScript
 *.tsbuildinfo
+.coverage
