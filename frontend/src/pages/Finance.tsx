@@ -4,6 +4,7 @@ import { useApi, useToast } from "../lib/hooks";
 import { int, toCents, usd, usdFromDollars } from "../lib/format";
 import { Statement } from "../components/Statement";
 import { ErrorNote, Field, Loading, PageHeader, Section } from "../components/ui";
+import { ReportSection } from "../components/Report";
 
 export function Finance() {
   const toast = useToast();
@@ -41,6 +42,7 @@ export function Finance() {
         {d.error && <ErrorNote message={d.error} onRetry={d.reload} />}
         {d.data && <div className="max-w-md"><Statement d={d.data} /></div>}
       </Section>
+      <ReportSection />
       <Section title="Custo de IA" note="Provedores gratuitos (Ollama local) custam zero. Provedores pagos ficam bloqueados enquanto o orçamento mensal for zero.">
         {c.error && <ErrorNote message={c.error} onRetry={c.reload} />}
         {c.data && (

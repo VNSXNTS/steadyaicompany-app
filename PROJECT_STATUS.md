@@ -20,7 +20,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 13 Steady Payoff | 🟡 | planilha e página de vendas prontas (entregues antes); ainda não integradas ao sistema |
 | 14 Landing + checklist | ⬜ | checklist de 20 itens não implementado |
 | 15 Marketing e vendas | ⬜ | |
-| 16 Financeiro e relatórios | 🟡 | demonstrativo, registro de vendas/despesas, custos de IA; sem exportação de relatório. **Recorte 16a (antecipado, em revisão na branch `feature/fase-16a-experimentos`, empilhada sobre o PR nº 2):** experimentos de validação com CPA, ROI e recomendação por regras, só API. Primeiro teste: EUA/USD (decisão do proprietário). Parâmetros do 1º experimento ainda a definir. **Recorte 16b (branch `feature/fase-16b-validacao`, empilhada sobre o PR nº 3, em revisão):** checklist atestado + 3 ângulos antes de pedir aprovação, evento sazonal, escala só após validar. Order bump, tela e conversão de moedas **não existem**. Ver `docs/EXPERIMENTOS.md`. |
+| 16 Financeiro e relatórios | 🟡 | **Relatório do período + exportação CSV/PDF prontos e testados (branch `feature/fase-16-relatorios`, em revisão, não mesclada; ver `docs/RELATORIOS.md`).** Continuam sem existir: moeda em vendas/despesas gerais, conversão de moedas, relatório agendado/enviado por e-mail. **Recorte 16a (antecipado, em revisão na branch `feature/fase-16a-experimentos`, empilhada sobre o PR nº 2):** experimentos de validação com CPA, ROI e recomendação por regras, só API. Primeiro teste: EUA/USD (decisão do proprietário). Parâmetros do 1º experimento ainda a definir. **Recorte 16b (branch `feature/fase-16b-validacao`, empilhada sobre o PR nº 3, em revisão):** checklist atestado + 3 ângulos antes de pedir aprovação, evento sazonal, escala só após validar. Order bump, tela e conversão de moedas **não existem**. Ver `docs/EXPERIMENTOS.md`. |
 | 17 Testes completos | 🟡 | ver abaixo |
 | 18 Produção | ⬜ | backups, HTTPS, monitoramento externo |
 
@@ -118,6 +118,10 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - Prova de mutação: 13 mutações (hash da revisão, veredito, comparação de SHA revisado × empacotado, recheca em disco, frases proibidas, números do exemplo, páginas, aviso, `product_id`, filtro por produto, dependências do roteiro, checksums, ligação das etapas). Duas escaparam (páginas e filtro por produto); testes reforçados e as duas passaram a ser pegas.
 - Operacional: guia PDF gerado e lido de volta com pypdf; pacote ZIP com checksums conferidos; roteiro de ponta a ponta com LibreOffice real, sem aprovação e sem IA.
 - NÃO verificado: abrir o PDF/XLSX em leitor humano (Acrobat, Excel); aparência visual do PDF (só texto extraído); frontend não foi reexecutado (nenhuma mudança nele; a lista de roteiros vem da API); entrega ao cliente (depende de checkout/gateway do proprietário); texto do guia não passou por revisão jurídica.
+
+## Fase 16 — Relatórios financeiros (2026-11-30)
+Branch `feature/fase-16-relatorios` (base `feature/fase-13-steady-payoff`, sem a Fase 14). Resultados reais: backend SQLite 398 passed, 3 skipped; backend PostgreSQL 16 401 passed, 0 skipped; painel 26 passed (`tsc -b` e `vite build` limpos). 10 mutações no backend e 6 no painel derrubam testes (quebrei líquida, limite do período, fórmula do CSV, margem/ROI sem base, escape do PDF, auditoria, BOM, validação; links do período, período inválido, refazer busca). Uma mutação minha no painel foi um no-op (arquivo errado) e foi refeita no arquivo certo.
+NÃO verificado: PDF e CSV abertos em Excel/Calc/celular; muitos milhares de linhas; Windows do proprietário. Limitação conhecida: vendas e despesas gerais não têm coluna de moeda (relatório só soma e avisa).
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

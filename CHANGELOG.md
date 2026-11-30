@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+### Fase 16 — Relatórios financeiros (resumo do período, CSV e PDF)
+- `app/services/reports.py`: resumo do período em centavos (bruta, taxas, reembolsos, líquida, despesas, lucro, margem e ROI `null` sem base), despesas por categoria, vendas por produto, custo de IA à parte; CSV (resumo, vendas, despesas) com BOM e neutralização de injeção de fórmula; PDF via reportlab (texto de usuário escapado).
+- Endpoints `GET /reports/summary`, `/reports/export.csv`, `/reports/export.pdf` (autenticados; período UTC inclusivo, máx. 366 dias, 50.000 linhas; exportação auditada).
+- Painel: seção "Relatório do período" na tela Financeiro (datas, números reais, estados de carregando/vazio/erro, downloads). Teste existente de Finance ajustado para servir `/reports/summary`.
+- Testes: +19 no backend (`test_fase16_reports.py`) e +5 no painel (`phase16.test.tsx`). Documentação em `docs/RELATORIOS.md`.
 ### Fase 13 — Steady Payoff integrado (planilha + guia PDF + pacote de entrega)
 - Ferramentas novas (sem IA, rede ou custo): `steady_payoff_guide` (product_creator, PDF em inglês dos EUA via reportlab, números do exemplo vindos do mesmo cálculo independente da revisão da planilha), `review_pdf` (quality_guardian: arquivo+SHA-256, legibilidade, ≥3 páginas, seções, aviso "não é aconselhamento", dados de EXEMPLO, números do exemplo, frases proibidas) e `release_bundle` (monta `Steady-Payoff-Bundle.zip` com planilha, guia e `CHECKSUMS.txt` SÓ se as duas revisões estão `approved` e são dos mesmos arquivos empacotados; recheca o SHA-256 no disco).
 - Roteiro novo `steady_payoff_release` (5 etapas, sem etapa de risco). O roteiro `steady_payoff_build` não mudou.
