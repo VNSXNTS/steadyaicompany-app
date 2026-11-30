@@ -127,6 +127,8 @@ def handle_command(db: Session, user_id: int, text: str, *, now: float | None = 
         if a.status != "pending":
             return f"Aprovação #{n} já está: {a.status}."
         code = f"{secrets.randbelow(10000):04d}"
+        for key in [k for k, v in _confirmations.items() if now > v[1]]:  # descarta vencidas: o dicionário não cresce
+            del _confirmations[key]
         _confirmations[(user_id, n)] = (code, now + CONFIRM_TTL_SECONDS)
         audit(db, f"telegram:{user_id}", "telegram_confirm_requested", {"approval_id": n})
         db.commit()

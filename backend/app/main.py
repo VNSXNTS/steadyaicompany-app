@@ -18,7 +18,7 @@ from app.database.migrate import run_migrations
 from app.database.session import SessionLocal, engine
 from app.models import entities  # noqa: F401  (registra os modelos)
 from app.services.agent_registry import seed_agents
-from app.services.auth import ensure_owner_account
+from app.services.auth import ensure_owner_account, purge_stale
 
 setup_logging(get_settings().log_level)
 logger = logging.getLogger("steady.http")
@@ -30,10 +30,31 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         seed_agents(db, model_name=get_settings().llm_provider)
         ensure_owner_account(db)
+        purge_stale(db)
     yield
 
 
-app = FastAPI(title="Steady AI Company", version="0.2.0", lifespan=lifespan)
+_production = get_settings().app_env == "production"
+app = FastAPI(title="Steady AI Company", version="0.2.0", lifespan=lifespan,
+              docs_url=None if _production else "/docs", redoc_url=None if _production else "/redoc",
+              openapi_url=None if _production else "/openapi.json")
+
+MAX_BODY_BYTES = 1_000_000  # nenhum endpoint recebe arquivo: 1 MB sobra para JSON
+
+
+@app.middleware("http")
+async def limit_body(request: Request, call_next):
+    """Recusa corpo declarado maior que o limite antes de ler. Não cobre envio em pedaços sem Content-Length
+    (isso fica para o proxy da produção; ver docs/PRODUCAO.md)."""
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        try:
+            size = int(declared)
+        except ValueError:
+            return JSONResponse({"detail": "Content-Length inválido"}, status_code=400)
+        if size > MAX_BODY_BYTES:
+            return JSONResponse({"detail": "Corpo da requisição grande demais"}, status_code=413)
+    return await call_next(request)
 
 
 @app.middleware("http")

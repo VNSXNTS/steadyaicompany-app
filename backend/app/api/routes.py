@@ -490,13 +490,23 @@ def _paid_state(key: str, model: str, in_price: float, out_price: float) -> str:
     return base + "; só roda com orçamento mensal maior que zero"
 
 
+def _redact_url(url: str) -> str:
+    """Tira usuário/senha e query da URL antes de mostrá-la (um proxy autenticado poderia ter credenciais nela)."""
+    from urllib.parse import urlsplit, urlunsplit
+    p = urlsplit(url)
+    host = p.hostname or ""
+    if p.port:
+        host += f":{p.port}"
+    return urlunsplit((p.scheme, host, p.path, "", "")) if host else "(URL inválida)"
+
+
 @router.get("/settings")
 def get_app_settings():
     """Configuração atual, sem segredos. Para alterar, edite as variáveis de ambiente e reinicie."""
     st = get_settings()
     return {
         "llm_provider": st.llm_provider,
-        "ollama_url": st.ollama_url,
+        "ollama_url": _redact_url(st.ollama_url),
         "ollama_model": st.ollama_model,
         "llm_fallback_provider": st.llm_fallback_provider or None,
         "max_task_attempts": st.max_task_attempts,

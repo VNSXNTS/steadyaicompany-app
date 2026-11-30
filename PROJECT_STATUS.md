@@ -126,6 +126,9 @@ NÃO verificado: PDF e CSV abertos em Excel/Calc/celular; muitos milhares de lin
 ## Fase 17 — Testes (2026-11-30)
 Resultados reais: backend SQLite 434 passed, 3 skipped; PostgreSQL 16 437 passed, 0 skipped; cobertura de linhas 98% (50 de 2565 linhas sem teste); painel 26 passed, `tsc -b` limpo. 36 testes novos. Mutações pegas: 6 nesta fase (uma delas revelou um teste fraco de logout, corrigido). **Não testado:** ver `docs/TESTES.md` (Ollama de ponta a ponta, Telegram/n8n/Claude/Gemini reais, Docker, Windows, navegador real, varredura de vulnerabilidades das dependências, revisão independente).
 
+## Fase 17b — Correções de segurança (2026-11-30)
+Branch `fix/fase-17b-seguranca` (base `feature/fase-17-testes`). SQLite 444 passed/3 skipped; PostgreSQL 447/0. `pip-audit` e `npm audit` limpos. Pendente por decisão sua: bloqueio de login por usuário (trade-off: permite trancar o dono para fora), CSRF, argon2. Ver `docs/TESTES.md`.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.
