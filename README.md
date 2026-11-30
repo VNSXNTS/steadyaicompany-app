@@ -9,12 +9,14 @@ Requisitos: Python 3.12+, Node 22+.
 # backend
 cd backend
 pip install -r requirements.txt
-OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-uma-senha-com-12-ou-mais-caracteres' python -m uvicorn app.main:app --port 8000
+python -m uvicorn app.main:app --port 8000   # lê o .env da raiz do repositório (ou backend/.env) sozinho
 # painel (outro terminal)
 cd frontend
 npm install
 npm run dev                      # http://localhost:5173, proxy para :8000
 ```
+Crie o `.env` copiando `.env.example` e preencha ao menos `OWNER_EMAIL` e `OWNER_PASSWORD` (12+ caracteres). O servidor lê o `.env` ao iniciar; variável já definida no terminal vence o arquivo, valores vazios são ignorados, e nada é registrado em log. `STEADY_SKIP_DOTENV=1` desliga a leitura.
+
 Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000. Entre com a conta do proprietário.
 
 ## Com Docker (PostgreSQL)

@@ -119,6 +119,9 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 - Operacional: guia PDF gerado e lido de volta com pypdf; pacote ZIP com checksums conferidos; roteiro de ponta a ponta com LibreOffice real, sem aprovação e sem IA.
 - NÃO verificado: abrir o PDF/XLSX em leitor humano (Acrobat, Excel); aparência visual do PDF (só texto extraído); frontend não foi reexecutado (nenhuma mudança nele; a lista de roteiros vem da API); entrega ao cliente (depende de checkout/gateway do proprietário); texto do guia não passou por revisão jurídica.
 
+## Correção do `.env` (2026-11-30)
+Branch `fix/env-autoload` (base `feature/fase-13-steady-payoff`, fora da Fase 14). SQLite: 384 passed, 3 skipped. Verificado de ponta a ponta: servidor iniciado só com `.env` (sem variáveis no terminal) aceitou o login (200), recusou senha errada (401) e a senha não apareceu no log. Mutação (sobrescrever variável já definida) derruba 2 testes. NÃO rodado em PostgreSQL nem no Windows do proprietário.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.

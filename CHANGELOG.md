@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+### Correção — o servidor lê o `.env` sozinho
+- `app/core/dotenv.py` (sem dependência nova), chamado em `app/__init__.py` antes de qualquer configuração. Não sobrescreve variável já definida, ignora vazios e comentários, sem expansão, nunca registra valores. `STEADY_SKIP_DOTENV=1` desliga (a suíte usa isso). Corrige a armadilha em que o dono ficava sem conta e acabava bloqueado por tentativas de login.
+- Testes: +5 em `test_dotenv.py`.
 ### Fase 13 — Steady Payoff integrado (planilha + guia PDF + pacote de entrega)
 - Ferramentas novas (sem IA, rede ou custo): `steady_payoff_guide` (product_creator, PDF em inglês dos EUA via reportlab, números do exemplo vindos do mesmo cálculo independente da revisão da planilha), `review_pdf` (quality_guardian: arquivo+SHA-256, legibilidade, ≥3 páginas, seções, aviso "não é aconselhamento", dados de EXEMPLO, números do exemplo, frases proibidas) e `release_bundle` (monta `Steady-Payoff-Bundle.zip` com planilha, guia e `CHECKSUMS.txt` SÓ se as duas revisões estão `approved` e são dos mesmos arquivos empacotados; recheca o SHA-256 no disco).
 - Roteiro novo `steady_payoff_release` (5 etapas, sem etapa de risco). O roteiro `steady_payoff_build` não mudou.
