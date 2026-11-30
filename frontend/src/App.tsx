@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { auth } from "./lib/api";
+import { api } from "./lib/api";
 import { ToastProvider, useRoute } from "./lib/hooks";
 import { Layout } from "./components/Layout";
 import { Login } from "./pages/Login";
@@ -9,6 +9,8 @@ import { Tasks } from "./pages/Tasks";
 import { Approvals } from "./pages/Approvals";
 import { Products } from "./pages/Products";
 import { Finance } from "./pages/Finance";
+import { Communication } from "./pages/Communication";
+import { Experiments } from "./pages/Experiments";
 import { Settings } from "./pages/Settings";
 
 function Routes() {
@@ -16,6 +18,8 @@ function Routes() {
   switch (path) {
     case "/agentes": return <Agents />;
     case "/tarefas": return <Tasks params={params} />;
+    case "/comunicacao": return <Communication />;
+    case "/experimentos": return <Experiments />;
     case "/aprovacoes": return <Approvals />;
     case "/produtos": return <Products />;
     case "/financeiro": return <Finance />;
@@ -25,16 +29,27 @@ function Routes() {
 }
 
 export function App() {
-  const [authed, setAuthed] = useState(() => auth.get() !== "");
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
   useEffect(() => {
-    const out = () => { auth.clear(); setAuthed(false); };
+    const out = () => setAuthed(false);
     window.addEventListener("steady:unauthorized", out);
+    api.get<{ email: string }>("/auth/me")
+      .then(() => setAuthed(true))
+      .catch(() => setAuthed(false))
+      .finally(() => setChecking(false));
     return () => window.removeEventListener("steady:unauthorized", out);
   }, []);
+  async function logout() {
+    await api.post<{ ok: boolean }>("/auth/logout");
+    setAuthed(false);
+  }
   return (
     <ToastProvider>
-      {authed ? (
-        <Layout onLogout={() => { auth.clear(); setAuthed(false); }}>
+      {checking ? (
+        <main className="min-h-screen grid place-items-center text-muted">Verificando sessão…</main>
+      ) : authed ? (
+        <Layout onLogout={logout}>
           <Routes />
         </Layout>
       ) : (

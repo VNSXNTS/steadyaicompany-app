@@ -6,37 +6,64 @@ Painel + backend que coordenam uma equipe de 13 agentes de IA (CEO + especialist
 Requisitos: Python 3.12+, Node 22+.
 
 ```bash
-cp .env.example .env            # defina ADMIN_API_KEY
 # backend
 cd backend
 pip install -r requirements.txt
-ADMIN_API_KEY=sua-chave python -m uvicorn app.main:app --port 8000
+OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-uma-senha-com-12-ou-mais-caracteres' python -m uvicorn app.main:app --port 8000
 # painel (outro terminal)
 cd frontend
 npm install
 npm run dev                      # http://localhost:5173, proxy para :8000
 ```
-Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000. Entre com a `ADMIN_API_KEY`.
+Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000. Entre com a conta do proprietário.
 
 ## Com Docker (PostgreSQL)
-Preencha `.env` (ADMIN_API_KEY, POSTGRES_PASSWORD) e rode `docker compose up --build`. Painel em http://localhost:8000. *(Não executado durante o desenvolvimento.)*
+Defina `OWNER_EMAIL`, `OWNER_PASSWORD` (mínimo 12 caracteres) e `POSTGRES_PASSWORD` no `.env` e rode `docker compose up --build`. Painel em http://localhost:8000.
+
+## Autenticação
+- A primeira inicialização cria a conta proprietária a partir de `OWNER_EMAIL` e `OWNER_PASSWORD`; usuários e hashes de senha ficam no banco. O hash usa PBKDF2-HMAC-SHA256.
+- O login usa sessão opaca em cookie `HttpOnly`, `SameSite=Strict`, com validade de 12 horas; o token só existe em hash no banco e o logout o apaga no servidor. `AUTH_COOKIE_SECURE=true` deve ser usado atrás de HTTPS.
+- Login, falha, bloqueio e logout são gravados na auditoria (`audit_logs`, ações `auth.*`). A senha nunca é gravada; em falhas nem o e-mail digitado é gravado.
+- Após cinco falhas de login do mesmo IP em 15 minutos, novos logins são bloqueados por 15 minutos. O contador é persistido no banco.
+- `ADMIN_API_KEY` é opcional e vem **vazia** (`X-API-Key` desligada). Só preencha se uma integração precisar dela; o painel não usa. Sem conta proprietária e sem chave de integração, endpoints protegidos falham fechados.
+- Todos os segredos do `.env.example` ficam vazios de propósito. Não existe senha padrão.
+- **Ainda não existe** (ver `PROJECT_STATUS.md`): CLI para criar usuários, bloqueio por usuário (hoje só por IP), token CSRF, hash argon2/bcrypt (hoje PBKDF2, 260.000 rodadas).
+- A senha inicial é criada apenas quando a conta não existe; para trocar credenciais, atualize o banco por procedimento administrativo seguro antes de alterar/remover os valores de bootstrap.
+
+## Painel
+Telas: Visão geral, Agentes, Tarefas, Comunicação, Experimentos, Aprovações, Produtos, Financeiro, Configurações. Arquivos gerados por ferramentas (ex.: planilha Steady Payoff) baixam pela tarefa; o servidor recusa o download se o arquivo mudou desde a geração (SHA-256). Testado só de forma automatizada nesta fase; teste manual no navegador ainda pendente.
+
+## Banco de dados
+O esquema nasce só de migrações Alembic, executadas ao iniciar o backend. `DATABASE_URL` vazio = SQLite local; `postgresql+psycopg://...` = PostgreSQL. Backup e restauração: `python -m app.database.backup backup|verify|restore` (em `backend/`). Guia completo, com o que foi e o que NÃO foi testado (Docker compose não foi): [docs/BANCO.md](docs/BANCO.md).
+
+## Experimentos de validação de oferta
+Teste com orçamento pequeno e critérios de parada definidos antes de gastar, com CPA, ROI e recomendação por regras; exige sua aprovação para começar e recusa marcar como validada uma oferta que não cumpriu as regras. O sistema não gasta nem publica anúncio: você roda a campanha e registra gasto e vendas. Fase 16b: antes de pedir aprovação, exige 3 ângulos de criativo e um checklist atestado por você; considera a data de um evento sazonal; e só deixa criar a etapa de **escala** a partir de um experimento já validado (com nova aprovação). Tem tela em **Experimentos** no painel (e a API). Não garante lucro. Guia e limites: [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md).
 
 ## IA e custos
 - `LLM_PROVIDER=mock` (padrão): não chama modelo; saída marcada `[MOCK]`.
-- `LLM_PROVIDER=ollama`: modelo local gratuito (`OLLAMA_URL`, `OLLAMA_MODEL`).
+- `LLM_PROVIDER=ollama`: modelo local gratuito (`OLLAMA_URL`, `OLLAMA_MODEL`). Para conferir o SEU Ollama de verdade: `python backend/scripts/check_ollama.py` (use `--no-generate` para só checar disponibilidade).
+- `LLM_PROVIDER=claude` ou `gemini` (pagos, código pronto, **ainda não testado contra o serviço real**): só rodam com `AI_MONTHLY_BUDGET_USD` maior que zero **e** chave, modelo e preços por milhão de tokens preenchidos (o sistema não assume preço nenhum). Antes de cada chamada o pior caso de custo é comparado ao orçamento restante. `LLM_FALLBACK_PROVIDER=ollama` faz o sistema usar o Ollama local quando o pago está bloqueado; sem reserva, a tarefa fica pendente (modo reduzido).
 - Provedores pagos ficam bloqueados enquanto `AI_MONTHLY_BUDGET_USD=0`.
 - Se o provedor cair, o sistema entra em modo reduzido: tarefas de IA ficam pendentes e o resto funciona.
 
 ## Testes
 ```bash
-cd backend && python -m pytest -q
-cd frontend && npm test && npm run build
+cd backend && python -m pytest -q          # 96 testes coletados: 93 passam em SQLite e 3 (só PostgreSQL) são pulados
+# em PostgreSQL real: TEST_DATABASE_URL=postgresql+psycopg://... (banco DESCARTÁVEL) python -m pytest -q   # 96 passam
+cd frontend && npm ci && npm test && npm run build   # 11 testes + tsc + vite build
 ```
+Se `npm test` acusar "no tests" ou erros de carregamento, apague `node_modules` e rode `npm ci`. No Windows, se o pytest quebrar com `module 'collections' has no attribute 'Callable'`, rode `pip uninstall -y pyreadline`.
 
 ## Observabilidade
 Logs JSON no stdout com `request_id`; `GET /health` (público) informa banco e provedor.
 
 ## Limitações atuais
-Sem Telegram, sem Claude/Gemini, só 1 workflow n8n, sem login com usuários, sem migrações. Não há promessa de funcionamento 24h: isso depende da infraestrutura onde você hospedar.
+Telegram só testado contra servidor falso (ver `docs/TELEGRAM.md`), Claude/Gemini só testados contra servidores falsos, workflows n8n sem envio de e-mail testado, sem gerenciamento de usuários no painel, sem backup agendado (o backup é manual). Não há promessa de funcionamento 24h: isso depende da infraestrutura onde você hospedar.
 
-Workflows n8n: `workflows/n8n/`.
+Workflows n8n e webhooks autenticados: `workflows/n8n/` e `docs/N8N.md`.
+
+### Steady Payoff: planilha + guia + pacote (Fase 13)
+Peça ao CEO o roteiro `steady_payoff_release` (painel: Tarefas → Roteiro). Ele gera a planilha e o guia PDF, revisa os dois e monta `Steady-Payoff-Bundle.zip`. Para ligar o pacote a um produto, informe `product_id` na entrada da tarefa `release_bundle`; depois `GET /products/{id}/release` devolve o link de download. Nada é publicado ou enviado a clientes sem sua aprovação.
+
+## Relatórios financeiros
+Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resumo, vendas, despesas). Detalhes, fórmulas e limites em `docs/RELATORIOS.md`.
