@@ -14,6 +14,9 @@ const emptyDash = { agents_active: 13, agents_total: 13, tasks_running: 0, tasks
 // mesmo formato que o backend devolve em GET /dashboard/series
 const emptySeries = { days: Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, net_revenue_cents: 0, expenses_cents: 0, tasks_completed: 0 })) };
 
+// mesmo formato que o backend devolve em GET /reports/summary (Fase 16)
+const emptyReport = { period: { start: "2026-11-01", end: "2026-11-30", timezone: "UTC" }, sales_count: 0, gross_revenue_cents: 0, fees_cents: 0, refunds_cents: 0, net_revenue_cents: 0, expenses_cents: 0, profit_cents: 0, margin_percent: null, roi_percent: null, expenses_by_category: [], sales_by_product: [], ai_calls: 0, ai_cost_usd: 0, notes: [] };
+
 describe("Login", () => {
   it("mostra erro com senha errada e não guarda a senha no navegador", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ detail: "x" }, 401)));
@@ -79,6 +82,7 @@ describe("Finance: painel de consumo de IA", () => {
   const base = { month_start: "2026-11-01", calls: 0, failed_calls: 0, prompt_tokens: 0, completion_tokens: 0, spend_usd: 0, budget_usd: 0, budget_used_percent: null, paid_providers_allowed: false, manual_ai_expenses_cents: 0, remaining_usd: null, by_provider: [], by_model: [], daily: [] };
   const serve = (costs: unknown) => vi.stubGlobal("fetch", vi.fn((url: string) => {
     if (url.includes("/costs")) return Promise.resolve(json(costs));
+    if (url.includes("/reports/summary")) return Promise.resolve(json(emptyReport));
     if (url.includes("/products")) return Promise.resolve(json([]));
     return Promise.resolve(json(emptyDash));
   }));

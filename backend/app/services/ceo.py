@@ -38,10 +38,28 @@ STEADY_PAYOFF_BUILD_PIPELINE = [
      {"tool": "financial_summary"}),
 ]
 
-PIPELINES = {"new_product": NEW_PRODUCT_PIPELINE, "steady_payoff_build": STEADY_PAYOFF_BUILD_PIPELINE}
+# Fase 13: planilha + guia PDF, as duas revisões e o pacote de entrega. Só vai para o pacote o que as duas revisões
+# aprovaram. Sem etapa de risco: nada é publicado, enviado a cliente nem gasto.
+STEADY_PAYOFF_RELEASE_PIPELINE = [
+    ("product_creator", "Gerar a planilha Steady Payoff para: {goal}", [], None, {"tool": "steady_payoff_xlsx"}),
+    ("product_creator", "Gerar o guia em PDF do Steady Payoff para: {goal}", [], None,
+     {"tool": "steady_payoff_guide"}),
+    ("quality_guardian", "Revisar a planilha (hash, fórmulas, recálculo, valores) para: {goal}", [0], None,
+     {"tool": "review_xlsx", "product_task_id": "$step:0"}),
+    ("quality_guardian", "Revisar o guia PDF (seções, avisos, números, frases proibidas) para: {goal}", [1], None,
+     {"tool": "review_pdf", "product_task_id": "$step:1"}),
+    ("product_creator", "Montar o pacote de entrega (planilha + guia + checksums) para: {goal}", [2, 3], None,
+     {"tool": "release_bundle", "xlsx_task_id": "$step:0", "guide_task_id": "$step:1",
+      "xlsx_review_task_id": "$step:2", "pdf_review_task_id": "$step:3"}),
+]
+
+PIPELINES = {"new_product": NEW_PRODUCT_PIPELINE, "steady_payoff_build": STEADY_PAYOFF_BUILD_PIPELINE,
+             "steady_payoff_release": STEADY_PAYOFF_RELEASE_PIPELINE}
 PIPELINE_LABELS = {
     "new_product": "Novo produto (agentes com IA; a última etapa, anúncio pago, para e pede sua aprovação)",
     "steady_payoff_build": "Steady Payoff: gerar e revisar a planilha (ferramentas, sem IA, sem custo, sem risco)",
+    "steady_payoff_release": "Steady Payoff: planilha + guia PDF, duas revisões e pacote de entrega (ferramentas, "
+                             "sem IA, sem custo, sem risco)",
 }
 
 

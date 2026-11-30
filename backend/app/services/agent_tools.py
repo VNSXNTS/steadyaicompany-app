@@ -482,10 +482,187 @@ def product_spec_check(db: Session, task: Task) -> dict:
 
 
 # ----------------------------------------------------------------------------------- despacho
+
+# ----------------------------------------------------------------------- Fase 13: guia PDF e pacote
+GUIDE_SECTIONS = ["Welcome", "How to use the workbook", "Avalanche vs. Snowball", "Planning for variable income",
+                  "Worked example", "Limits and disclaimers"]
+GUIDE_DISCLAIMER = "educational calculator, not financial, legal or tax advice"
+GUIDE_FILE = "Steady-Payoff-Guide.pdf"
+BUNDLE_FILE = "Steady-Payoff-Bundle.zip"
+
+
+def _money(v: float) -> str:
+    return f"${v:,.2f}"
+
+
+def _guide_paragraphs() -> list[tuple[str, list[str]]]:
+    e = _expected()
+    return [
+        ("Welcome", [
+            "Steady Payoff is a debt payoff planner for people whose income changes from month to month.",
+            "It helps you see your debts in one place, choose an order to pay them, and plan with your slowest "
+            "months instead of your best ones.",
+        ]),
+        ("How to use the workbook", [
+            "1. Debts tab: list each debt with its balance, APR and minimum payment. Replace the EXAMPLE rows.",
+            "2. Income tab: enter your last 6 months of income and your monthly essentials.",
+            "3. Plan tab: choose Avalanche or Snowball. The Dashboard tab summarizes your numbers.",
+            "Yellow cells are inputs. Everything else is calculated by formulas.",
+        ]),
+        ("Avalanche vs. Snowball", [
+            "Avalanche targets the highest APR first. It usually costs less interest.",
+            "Snowball targets the smallest balance first. It gives earlier wins, which helps some people stay on track.",
+            "Pick the one you will actually follow. Both need you to keep paying every minimum.",
+        ]),
+        ("Planning for variable income", [
+            "The extra payment is based on your 3 LOWEST months of income, minus essentials and minimum payments.",
+            "In a better month you can pay more, but the plan does not depend on it.",
+            "If the extra amount is zero, your essentials and minimums already use your slow-month income.",
+        ]),
+        ("Worked example", [
+            "This example uses the EXAMPLE data that comes in the workbook. It is not a real person.",
+            f"Total debt: {_money(e['total_debt'])}. Total minimum payments: {_money(e['total_min'])} per month.",
+            f"Weighted average APR: {e['weighted_apr']:.2f}%. Extra available per month: {_money(e['extra'])}.",
+            f"Avalanche target: {e['target']}. Estimated months to pay it off: {e['months']:.1f}.",
+            "Months to payoff is an estimate for the target debt only. It does not move money after a debt is paid.",
+        ]),
+        ("Limits and disclaimers", [
+            "Steady Payoff is an " + GUIDE_DISCLAIMER + ".",
+            "Your results depend on your own numbers and choices. We make no promise of any result.",
+            "Check balances, rates and minimums with your lenders. Contact a qualified professional for advice "
+            "about your situation.",
+        ]),
+    ]
+
+
+def steady_payoff_guide(db: Session, task: Task) -> dict:
+    """Gera o guia em PDF do Steady Payoff (inglês dos EUA), com os números do exemplo vindos do mesmo cálculo
+    independente usado para revisar a planilha. Sem depoimentos, sem promessa de resultado."""
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+
+    out = artifacts_dir() / f"task-{task.id}"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / GUIDE_FILE
+    st = getSampleStyleSheet()
+    flow = [Paragraph("Steady Payoff — Guide", st["Title"]),
+            Paragraph("Debt Payoff Planner for variable income", st["Heading3"]), PageBreak()]
+    for i, (title, paras) in enumerate(_guide_paragraphs()):
+        flow.append(Paragraph(title, st["Heading1"]))
+        for ptxt in paras:
+            flow += [Paragraph(ptxt, st["BodyText"]), Spacer(1, 8)]
+        if i < len(GUIDE_SECTIONS) - 1:
+            flow.append(PageBreak())
+    SimpleDocTemplate(str(path), pagesize=letter, title="Steady Payoff — Guide", author="Steady AI Company",
+                      invariant=1).build(flow)
+    return {"result": {"note": "Guia gerado com os números dos dados de EXEMPLO; o quality_guardian deve revisá-lo.",
+                       "sections": GUIDE_SECTIONS}, "notes": [], "files": [_file_record(path)]}
+
+
+def _pdf_text(path: Path) -> tuple[int, str]:
+    from pypdf import PdfReader
+    reader = PdfReader(str(path))
+    return len(reader.pages), " ".join(" ".join((pg.extract_text() or "").split()) for pg in reader.pages)
+
+
+def _completed_with_file(db: Session, task_id, tool: str, label: str, *, needs_file: bool = True) -> Task:
+    t = db.get(Task, task_id) if isinstance(task_id, int) else None
+    if (t is None or t.status != TaskStatus.COMPLETED or (t.output or {}).get("tool") != tool
+            or (needs_file and not (t.output or {}).get("files"))):
+        raise ToolError(f"Informe {label} de uma tarefa concluída da ferramenta {tool}")
+    return t
+
+
+def review_pdf(db: Session, task: Task) -> dict:
+    """Revisa o guia PDF: arquivo, SHA-256, páginas, seções, avisos, números do exemplo e frases proibidas."""
+    prod = _completed_with_file(db, (task.input or {}).get("product_task_id"), "steady_payoff_guide",
+                                "input.product_task_id")
+    record = prod.output["files"][0]
+    checks: list[dict] = []
+
+    def check(name: str, ok: bool | None, detail: str = ""):
+        checks.append({"name": name, "status": "skipped" if ok is None else ("pass" if ok else "fail"),
+                       "detail": detail})
+
+    try:
+        path = resolve_artifact(record)
+    except ToolError as e:
+        check("arquivo existe e o SHA-256 confere com o registrado", False, str(e))
+        return _verdict(checks, record)
+    check("arquivo existe e o SHA-256 confere com o registrado", True)
+    try:
+        pages, text = _pdf_text(path)
+    except Exception as e:  # PDF corrompido
+        check("PDF legível", False, f"{type(e).__name__}")
+        return _verdict(checks, record)
+    check("PDF legível", True)
+    check("tem pelo menos 3 páginas", pages >= 3, f"{pages} página(s)")
+    missing = [sec for sec in GUIDE_SECTIONS if sec not in text]
+    check("todas as seções esperadas", not missing, "faltando: " + ", ".join(missing))
+    check("aviso de que não é aconselhamento financeiro", GUIDE_DISCLAIMER in text)
+    check("dados de exemplo identificados", "EXAMPLE" in text)
+    e = _expected()
+    nums = [_money(e["total_debt"]), _money(e["total_min"]), f"{e['months']:.1f}", e["target"]]
+    absent = [n for n in nums if n not in text]
+    check("números do exemplo batem com o cálculo independente", not absent, "ausentes: " + ", ".join(absent))
+    low = text.lower()
+    found = [ph for ph in RISKY_PHRASES if ph in low]
+    check("sem frases de promessa/prova social", not found, ", ".join(found))
+    return _verdict(checks, record)
+
+
+def release_bundle(db: Session, task: Task) -> dict:
+    """Monta o pacote de entrega (planilha + guia + CHECKSUMS) só se as DUAS revisões aprovaram os mesmos arquivos
+    que serão empacotados. Nada é publicado nem enviado: a publicação continua exigindo aprovação do proprietário."""
+    import zipfile
+    inp = task.input or {}
+    xlsx_t = _completed_with_file(db, inp.get("xlsx_task_id"), "steady_payoff_xlsx", "input.xlsx_task_id")
+    pdf_t = _completed_with_file(db, inp.get("guide_task_id"), "steady_payoff_guide", "input.guide_task_id")
+    pairs = [(xlsx_t, _completed_with_file(db, inp.get("xlsx_review_task_id"), "review_xlsx",
+                                           "input.xlsx_review_task_id", needs_file=False), "planilha"),
+             (pdf_t, _completed_with_file(db, inp.get("pdf_review_task_id"), "review_pdf",
+                                          "input.pdf_review_task_id", needs_file=False), "guia")]
+    product_id = inp.get("product_id")
+    if product_id is not None and (not isinstance(product_id, int) or db.get(Product, product_id) is None):
+        raise ToolError("input.product_id não corresponde a um produto existente")
+    members: list[tuple[str, Path, str]] = []
+    for built, review, label in pairs:
+        record = built.output["files"][0]
+        res = review.output.get("result") or {}
+        if res.get("verdict") != "approved":
+            raise ToolError(f"A revisão da {label} não está 'approved' (está {res.get('verdict')!r}); pacote recusado")
+        if (res.get("reviewed_file") or {}).get("sha256") != record["sha256"]:
+            raise ToolError(f"A revisão da {label} é de outro arquivo (SHA-256 diferente); pacote recusado")
+        path = resolve_artifact(record)  # confere de novo o disco contra o hash registrado
+        members.append((path.name, path, record["sha256"]))
+    out = artifacts_dir() / f"task-{task.id}"
+    out.mkdir(parents=True, exist_ok=True)
+    zpath = out / BUNDLE_FILE
+    sums = "".join(f"{h}  {name}\n" for name, _, h in members)
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, path, _ in members:
+            zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(zi, path.read_bytes())
+        zi = zipfile.ZipInfo("CHECKSUMS.txt", date_time=(2026, 1, 1, 0, 0, 0))
+        z.writestr(zi, sums)
+    return {"result": {"product_id": product_id, "members": [n for n, _, _ in members] + ["CHECKSUMS.txt"],
+                       "xlsx_task_id": xlsx_t.id, "guide_task_id": pdf_t.id},
+            "notes": ["Pacote montado para entrega; NADA foi publicado nem enviado a clientes. Entrega real depende "
+                      "de checkout/gateway do proprietário e a publicação exige aprovação."],
+            "files": [_file_record(zpath)]}
+
+
+
+
 TOOLS = {
     ("cfo", "financial_summary"): financial_summary,
     ("product_creator", "steady_payoff_xlsx"): steady_payoff_xlsx,
     ("quality_guardian", "review_xlsx"): review_xlsx,
+    ("product_creator", "steady_payoff_guide"): steady_payoff_guide,
+    ("quality_guardian", "review_pdf"): review_pdf,
+    ("product_creator", "release_bundle"): release_bundle,
     ("strategy", "experiment_review"): experiment_review,
     ("sales_manager", "sales_report"): sales_report,
     ("competitor_analyst", "offer_comparison"): offer_comparison,
