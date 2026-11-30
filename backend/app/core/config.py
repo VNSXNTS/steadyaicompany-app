@@ -34,6 +34,7 @@ class Settings:
     telegram_bot_token: str  # vazio = Telegram desligado
     telegram_allowed_user_ids: tuple[int, ...]  # vazio = o bot ignora todo mundo (falha fechada)
     telegram_api_base: str
+    app_env: str  # development (padrão) | production: em produção /docs, /redoc e /openapi.json ficam desligados
     log_level: str
     frontend_dist: str
 
@@ -87,6 +88,7 @@ def get_settings() -> Settings:
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_allowed_user_ids=_ids("TELEGRAM_ALLOWED_USER_IDS"),
         telegram_api_base=os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/"),
+        app_env=os.getenv("APP_ENV", "development").strip().lower() or "development",
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         frontend_dist=os.getenv("FRONTEND_DIST", str(default_dist)),
     )

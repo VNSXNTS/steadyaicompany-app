@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+### Fase 17b — Correções de segurança da revisão (sem custo, sem mudar o uso normal)
+- Sessões vencidas e tentativas de login antigas sem bloqueio ativo são apagadas (na partida e a cada login); a auditoria não é tocada.
+- `APP_ENV=production` desliga `/docs`, `/redoc` e `/openapi.json` (padrão `development` não muda nada).
+- Limite de corpo de requisição de 1 MB (413; 400 para `Content-Length` inválido).
+- `/settings` não mostra usuário, senha nem query da URL do Ollama.
+- Confirmações vencidas do Telegram são descartadas (o dicionário não cresce).
+- Varredura: `pip-audit` sem vulnerabilidades conhecidas e `npm audit` com 0.
+- +10 testes (`test_fase17b_seguranca.py`); 8 de 9 mutações derrubam testes (a nona é redundante: sem `openapi_url` o FastAPI não registra `/docs`).
 ### Fase 17 — Testes completos e lista honesta do que não está testado
 - **Correção de segurança (regra nº 3):** `policy.is_risky` comparava o texto exato, então `SPEND_MONEY`, ` spend_money` ou `spend-money` escapavam da exigência de aprovação. Agora o nome é normalizado (`policy.normalize`) e a tarefa grava o nome canônico.
 - +36 testes: `test_fase17_seguranca.py` (grafias da ação de risco, **toda rota privada exige login** por varredura do OpenAPI, webhooks sem segredo, chave e cookie inválidos, lacunas de rotas, `/health` degradado, logout anônimo inofensivo) e `test_fase17_e2e.py` (fluxos completos por cookie: aprovação, recusa, pacote do Steady Payoff com SHA-256, financeiro → relatório → logout com cookie antigo recusado).

@@ -15,10 +15,12 @@ cd ../frontend && npm install && npx vitest run && npx tsc -b && npm run build
 ## Números da última rodada (2026-11-30, Linux, Python 3.13, Node 22)
 | Suíte | Resultado |
 |---|---|
-| Backend, SQLite | 434 passaram, 3 pulados (os 3 só rodam em PostgreSQL) |
-| Backend, PostgreSQL 16 | 437 passaram, 0 pulados |
+| Backend, SQLite | 444 passaram, 3 pulados (os 3 só rodam em PostgreSQL) |
+| Backend, PostgreSQL 16 | 447 passaram, 0 pulados |
 | Cobertura de linhas do backend (SQLite) | 98% (2565 linhas, 50 sem teste) |
 | Painel (Vitest, jsdom) | 26 passaram; `tsc -b` e `vite build` limpos |
+| `pip-audit -r requirements.txt` | nenhuma vulnerabilidade conhecida (2026-11-30) |
+| `npm audit` (painel) | 0 vulnerabilidades (2026-11-30) |
 
 Cobertura de linhas **não prova** que o comportamento está certo: ela só diz que a linha rodou. Por isso, cada regra importante tem um teste que falha quando eu a quebro de propósito (mutação manual; ver abaixo).
 
@@ -33,6 +35,7 @@ Cobertura de linhas **não prova** que o comportamento está certo: ela só diz 
 - **Fluxos de ponta a ponta pela API, entrando só com cookie de login:** plano → fila → bloqueio na aprovação → aprovar → conclusão; recusa mantém bloqueado; pacote do Steady Payoff baixado e conferido por SHA-256; financeiro → relatório PDF/CSV → logout.
 - **Painel:** telas principais com estados de carregando, vazio e erro; relatório do período.
 - **PDF do relatório:** conferido também **visualmente** uma vez (renderizado em imagem e números conferidos à mão).
+- **Segurança 17b:** sessões vencidas e tentativas de login antigas são apagadas (a auditoria não); `/docs`, `/redoc` e `/openapi.json` desligados com `APP_ENV=production`; corpo de requisição acima de 1 MB recusado (413); `/settings` não mostra usuário, senha nem query da URL do Ollama; confirmações vencidas do Telegram não se acumulam.
 - **Segredos:** busca por padrões de chave/token no código versionado não achou nada; `.env.example` só tem valores padrão sem segredo.
 
 ## Mutações (como sei que os testes pegam erro)
@@ -60,8 +63,8 @@ Quebrei de propósito: não normalizar a ação de risco; não gravar o nome can
 - **Teste de ponta a ponta com navegador (Playwright):** não existe.
 
 **Segurança (itens conhecidos, abertos)**
-- Bloqueio de login só por IP (não por usuário); sem CSRF além do `SameSite=Strict`; hash PBKDF2 (não argon2); `/docs` público fora de produção; sem limpeza de sessões e auditoria antigas; sem limite de taxa nem de tamanho no corpo dos webhooks; janela entre conferir e servir arquivo para download; `ollama_url` aparece em `/settings`.
-- **Varredura de vulnerabilidades das dependências** (`pip-audit`, `npm audit`): **não rodada**.
+- Bloqueio de login só por IP (decisão pendente: bloqueio por usuário deixaria um atacante trancar o dono para fora); sem CSRF além do `SameSite=Strict`; hash PBKDF2 (não argon2); sem limite de taxa nos webhooks; corpo enviado em pedaços sem `Content-Length` não é cortado pelo app (cabe ao proxy da produção); `/docs` fica público fora de `APP_ENV=production`; a trilha de auditoria cresce sem limpeza (de propósito); janela entre conferir e servir arquivo para download.
+- **Varredura de vulnerabilidades:** só cobre o que as bases públicas conhecem no dia; não substitui revisão.
 - **Revisão de segurança por pessoa independente:** não houve.
 
 **Produto**

@@ -5,7 +5,7 @@ import secrets
 import time
 
 from fastapi import HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -64,6 +64,21 @@ def ensure_owner_account(db: Session) -> None:
     if existing is None:
         db.add(User(email=settings.owner_email, password_hash=hash_password(settings.owner_password)))
         db.commit()
+
+
+STALE_ATTEMPT_SECONDS = 24 * 60 * 60
+
+
+def purge_stale(db: Session, now: int | None = None) -> dict[str, int]:
+    """Apaga sessões vencidas e registros de tentativa de login antigos e sem bloqueio ativo.
+    Não toca na auditoria (a trilha de auditoria não é apagada por esta rotina)."""
+    now = int(time.time()) if now is None else now
+    sessions = db.execute(delete(AuthSession).where(AuthSession.expires_at <= now)).rowcount
+    attempts = db.execute(delete(LoginAttempt).where(
+        LoginAttempt.window_started_at < now - STALE_ATTEMPT_SECONDS,
+        (LoginAttempt.blocked_until.is_(None)) | (LoginAttempt.blocked_until <= now))).rowcount
+    db.commit()
+    return {"sessions": sessions or 0, "login_attempts": attempts or 0}
 
 
 def _ip_hash(ip: str) -> str:
@@ -126,6 +141,7 @@ def authenticate(db: Session, email: str, password: str, ip: str) -> tuple[User,
         audit_auth(db, "auth.login_failed", ip, known_user=user is not None)
         raise HTTPException(401, "E-mail ou senha inválidos")
     clear_login_failures(db, ip)
+    purge_stale(db, now)
     raw_token = secrets.token_urlsafe(32)
     db.add(AuthSession(
         token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
