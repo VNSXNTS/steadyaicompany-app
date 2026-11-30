@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+### Fase 17 — Testes completos e lista honesta do que não está testado
+- **Correção de segurança (regra nº 3):** `policy.is_risky` comparava o texto exato, então `SPEND_MONEY`, ` spend_money` ou `spend-money` escapavam da exigência de aprovação. Agora o nome é normalizado (`policy.normalize`) e a tarefa grava o nome canônico.
+- +36 testes: `test_fase17_seguranca.py` (grafias da ação de risco, **toda rota privada exige login** por varredura do OpenAPI, webhooks sem segredo, chave e cookie inválidos, lacunas de rotas, `/health` degradado, logout anônimo inofensivo) e `test_fase17_e2e.py` (fluxos completos por cookie: aprovação, recusa, pacote do Steady Payoff com SHA-256, financeiro → relatório → logout com cookie antigo recusado).
+- `docs/TESTES.md`: como rodar, números reais, mutações e a lista do que NÃO está testado.
+- `.gitignore`: `.coverage`.
 ### Fase 16 — Relatórios financeiros (resumo do período, CSV e PDF)
 - `app/services/reports.py`: resumo do período em centavos (bruta, taxas, reembolsos, líquida, despesas, lucro, margem e ROI `null` sem base), despesas por categoria, vendas por produto, custo de IA à parte; CSV (resumo, vendas, despesas) com BOM e neutralização de injeção de fórmula; PDF via reportlab (texto de usuário escapado).
 - Endpoints `GET /reports/summary`, `/reports/export.csv`, `/reports/export.pdf` (autenticados; período UTC inclusivo, máx. 366 dias, 50.000 linhas; exportação auditada).

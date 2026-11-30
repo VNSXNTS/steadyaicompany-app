@@ -18,9 +18,17 @@ RISKY_ACTIONS: dict[str, str] = {
 }
 
 
+def normalize(action: str | None) -> str | None:
+    """Forma canônica do nome da ação: sem espaços nas pontas, minúsculas, '-' e espaço viram '_'.
+    Sem isso, 'SPEND_MONEY' ou ' spend_money' escapariam da exigência de aprovação."""
+    if action is None:
+        return None
+    return "_".join(action.strip().lower().replace("-", " ").replace("_", " ").split())
+
+
 def is_risky(action: str | None) -> bool:
-    return bool(action) and action in RISKY_ACTIONS
+    return bool(action) and normalize(action) in RISKY_ACTIONS
 
 
 def consequences_for(action: str) -> str:
-    return RISKY_ACTIONS.get(action, "Ação sujeita a aprovação.")
+    return RISKY_ACTIONS.get(normalize(action), "Ação sujeita a aprovação.")
