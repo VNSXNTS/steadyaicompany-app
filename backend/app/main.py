@@ -75,6 +75,19 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Cabeçalhos defensivos em toda resposta. Sem CSP de propósito: não pude testar o painel num navegador real
+    com uma política restritiva, e uma CSP errada deixaria o painel em branco (ver docs/PRODUCAO.md)."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if _production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
 app.include_router(router)
 app.include_router(auth_router)
 app.include_router(webhooks_router)

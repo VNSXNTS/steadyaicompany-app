@@ -22,7 +22,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 15 Marketing e vendas | ⬜ | |
 | 16 Financeiro e relatórios | 🟡 | **Relatório do período + exportação CSV/PDF prontos e testados (branch `feature/fase-16-relatorios`, em revisão, não mesclada; ver `docs/RELATORIOS.md`).** Continuam sem existir: moeda em vendas/despesas gerais, conversão de moedas, relatório agendado/enviado por e-mail. **Recorte 16a (antecipado, em revisão na branch `feature/fase-16a-experimentos`, empilhada sobre o PR nº 2):** experimentos de validação com CPA, ROI e recomendação por regras, só API. Primeiro teste: EUA/USD (decisão do proprietário). Parâmetros do 1º experimento ainda a definir. **Recorte 16b (branch `feature/fase-16b-validacao`, empilhada sobre o PR nº 3, em revisão):** checklist atestado + 3 ângulos antes de pedir aprovação, evento sazonal, escala só após validar. Order bump, tela e conversão de moedas **não existem**. Ver `docs/EXPERIMENTOS.md`. |
 | 17 Testes completos | 🟡 | **Branch `feature/fase-17-testes` (base `main`), em revisão.** SQLite 434 passed/3 skipped, PostgreSQL 437/0, cobertura de linhas 98%, painel 26. Achou e corrigiu uma brecha da regra nº 3 (grafia da ação de risco). Lista honesta do que não está testado em `docs/TESTES.md`. |
-| 18 Produção | ⬜ | backups, HTTPS, monitoramento externo |
+| 18 Produção | 🟡 | **Só a parte sem custo, branch `feature/fase-18-producao`.** `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, cabeçalhos de segurança, `docs/PRODUCAO.md`. **Nada foi executado em Docker/Caddy** (sem daemon). Hospedagem, domínio e HTTPS reais ficam com você (custo). |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
 - Backend: `python -m pytest -q` → **56 passed**, 0 falhas, 0 erros (39 existentes + 17 em `test_auth_security.py`).
@@ -128,6 +128,12 @@ Resultados reais: backend SQLite 434 passed, 3 skipped; PostgreSQL 16 437 passed
 
 ## Fase 17b — Correções de segurança (2026-11-30)
 Branch `fix/fase-17b-seguranca` (base `feature/fase-17-testes`). SQLite 444 passed/3 skipped; PostgreSQL 447/0. `pip-audit` e `npm audit` limpos. Pendente por decisão sua: bloqueio de login por usuário (trade-off: permite trancar o dono para fora), CSRF, argon2. Ver `docs/TESTES.md`.
+
+## Fase 18 — Preparação de produção (2026-11-30)
+Branch `feature/fase-18-producao` (base `fix/fase-17b-seguranca`). Estrutura conferida por testes e `docker compose config`; lista do que NÃO foi verificado em `docs/PRODUCAO.md` seção 6.
+
+## Verificação local (2026-11-30)
+`deploy/verificar_painel.py` (Playwright) + `docs/VERIFICACAO-LOCAL.md`. Rodado aqui contra backend real: 65 verificações, 0 falhas, depois de corrigir uma falha real que o próprio script achou (tela Configurações com 51px de rolagem horizontal no celular, por causa de uma URL longa; corrigido em `Settings.tsx`). Painel: 26 testes, `tsc` e build limpos. **Ainda não rodado no seu computador nem contra o Docker de produção.**
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

@@ -1,0 +1,20 @@
+# Proxy HTTPS (Fase 18). NÃO TESTADO: o Caddy não estava disponível no ambiente de desenvolvimento.
+# {$DOMAIN}: seu domínio (certificado automático) ou `localhost` (certificado local do próprio Caddy, sem custo).
+{$DOMAIN} {
+	encode gzip
+
+	# O app já recusa corpo declarado acima de 1 MB; aqui o limite vale também para envio em pedaços.
+	request_body {
+		max_size 1MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	reverse_proxy backend:8000
+}

@@ -21,17 +21,17 @@ export function Settings() {
       {s.data && (
         <>
           <Section title="Servidor">
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-8 gap-y-2 m-0">
+            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-8 gap-y-2 m-0">
               {[
                 ["Provedor de IA", s.data.llm_provider], ["Ollama (URL)", s.data.ollama_url], ["Ollama (modelo)", s.data.ollama_model],
                 ["Tentativas por tarefa", String(s.data.max_task_attempts)], ["Orçamento mensal de IA", usdFromDollars(s.data.ai_monthly_budget_usd)],
                 ["Banco de dados", s.data.database_dialect], ["Conta do proprietário configurada", s.data.owner_account_configured ? "sim" : "não"],
-              ].map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="m-0 num">{v}</dd></div>))}
+              ].map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="m-0 num [overflow-wrap:anywhere]">{v}</dd></div>))}
             </dl>
           </Section>
           <Section title="Integrações" note="Estado real de cada integração. “Não implementado” significa que ainda não existe código para ela.">
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-8 gap-y-2 m-0">
-              {Object.entries(s.data.integrations).map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="m-0">{v}</dd></div>))}
+            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-8 gap-y-2 m-0">
+              {Object.entries(s.data.integrations).map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="m-0 [overflow-wrap:anywhere]">{v}</dd></div>))}
             </dl>
           </Section>
         </>

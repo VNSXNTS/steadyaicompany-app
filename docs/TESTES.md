@@ -71,3 +71,7 @@ Quebrei de propósito: não normalizar a ação de risco; não gravar o nome can
 - A Fase 14 (landing e políticas) está fora da `main`; as políticas são modelos que **precisam de revisão profissional** antes de qualquer uso público.
 - Entrega a clientes, checkout e pagamento: não existem (e você decidiu não comercializar).
 - O LibreOffice é necessário para a revisão da planilha: sem ele a revisão fica `approved_with_gaps` e o pacote é recusado de propósito. No ambiente de teste ele existia; no seu PC não foi verificado.
+
+
+## Fase 18 (atualização)
+SQLite 455 passed/3 skipped; PostgreSQL 458 passed/0 skipped (inclui 11 testes de estrutura de produção; requerem PyYAML, senão são pulados). Mutações pegas: porta do banco publicada, cabeçalho removido, cookie sem `Secure`. **Compose de produção, Caddy e `backup.sh` não foram executados** (ver `docs/PRODUCAO.md`).
