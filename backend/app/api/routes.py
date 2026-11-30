@@ -1,8 +1,8 @@
 import mimetypes
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from app.core.security import require_admin
 from app.database.session import get_db
 from app.models.entities import Agent, Approval, Expense, Experiment, Product, Sale, Task, TaskLog, TaskStatus
 from app.schemas import schemas as s
-from app.services import agent_tools, ceo, communication, costs, experiments, metrics, policy
+from app.services import agent_tools, ceo, communication, costs, experiments, metrics, policy, reports
 from app.services.llm import get_provider
 from app.services.tasks import TaskError, audit, create_task, decide_approval, run_task
 
@@ -406,6 +406,48 @@ def get_dashboard(db: Session = Depends(get_db)):
 @router.get("/dashboard/series")
 def get_series(days: int = 30, db: Session = Depends(get_db)):
     return metrics.series(db, days)
+
+
+def _period(start: date | None, end: date | None) -> tuple[date, date]:
+    d0, d1 = reports.month_range()
+    return start or d0, end or d1
+
+
+@router.get("/reports/summary")
+def report_summary(start: date | None = None, end: date | None = None, db: Session = Depends(get_db)):
+    """Resumo financeiro do período (padrão: mês corrente, em UTC)."""
+    a, b = _period(start, end)
+    try:
+        return reports.build_summary(db, a, b)
+    except reports.ReportError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.get("/reports/export.csv")
+def report_csv(kind: str = "summary", start: date | None = None, end: date | None = None,
+               db: Session = Depends(get_db)):
+    a, b = _period(start, end)
+    try:
+        data = reports.build_csv(db, kind, a, b)
+    except reports.ReportError as e:
+        raise HTTPException(400, str(e)) from e
+    audit(db, "admin", "report_exported", {"format": "csv", "kind": kind, "start": str(a), "end": str(b)})
+    db.commit()
+    return Response(data, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="steady-{kind}-{a}_{b}.csv"', "Cache-Control": "no-store"})
+
+
+@router.get("/reports/export.pdf")
+def report_pdf(start: date | None = None, end: date | None = None, db: Session = Depends(get_db)):
+    a, b = _period(start, end)
+    try:
+        data = reports.build_pdf(db, a, b)
+    except reports.ReportError as e:
+        raise HTTPException(400, str(e)) from e
+    audit(db, "admin", "report_exported", {"format": "pdf", "start": str(a), "end": str(b)})
+    db.commit()
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="steady-relatorio-{a}_{b}.pdf"', "Cache-Control": "no-store"})
 
 
 @router.get("/agents-stats")

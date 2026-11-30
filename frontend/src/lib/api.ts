@@ -54,6 +54,15 @@ export type Dashboard = {
   expenses_cents: number; profit_cents: number; margin_percent: number | null; roi_percent: number | null;
   recent_activity: { task_id: number; event: string; message: string; at: string }[];
 };
+export type ReportSummary = {
+  period: { start: string; end: string; timezone: string };
+  sales_count: number; gross_revenue_cents: number; fees_cents: number; refunds_cents: number;
+  net_revenue_cents: number; expenses_cents: number; profit_cents: number;
+  margin_percent: number | null; roi_percent: number | null;
+  expenses_by_category: { category: string; amount_cents: number }[];
+  sales_by_product: { product_id: number | null; product: string; sales_count: number; gross_cents: number; net_cents: number }[];
+  ai_calls: number; ai_cost_usd: number; notes: string[];
+};
 export type SeriesDay = { date: string; net_revenue_cents: number; expenses_cents: number; tasks_completed: number };
 export type Costs = {
   month_start: string; calls: number; failed_calls: number; prompt_tokens: number; completion_tokens: number;

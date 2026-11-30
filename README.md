@@ -64,3 +64,6 @@ Workflows n8n e webhooks autenticados: `workflows/n8n/` e `docs/N8N.md`.
 
 ### Steady Payoff: planilha + guia + pacote (Fase 13)
 Peça ao CEO o roteiro `steady_payoff_release` (painel: Tarefas → Roteiro). Ele gera a planilha e o guia PDF, revisa os dois e monta `Steady-Payoff-Bundle.zip`. Para ligar o pacote a um produto, informe `product_id` na entrada da tarefa `release_bundle`; depois `GET /products/{id}/release` devolve o link de download. Nada é publicado ou enviado a clientes sem sua aprovação.
+
+## Relatórios financeiros
+Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resumo, vendas, despesas). Detalhes, fórmulas e limites em `docs/RELATORIOS.md`.
