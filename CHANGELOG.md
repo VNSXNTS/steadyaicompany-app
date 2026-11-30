@@ -6,6 +6,8 @@
 - Testes `test_fase18_producao.py` (estrutura; **nada foi executado em Docker/Caddy**).
 
 ## Unreleased
+### Verificação local
+- `deploy/verificar_painel.py` e `docs/VERIFICACAO-LOCAL.md`. Correção: tela Configurações estourava a largura no celular (valores longos na grade); `Settings.tsx` ajustado.
 ### Fase 17b — Correções de segurança da revisão (sem custo, sem mudar o uso normal)
 - Sessões vencidas e tentativas de login antigas sem bloqueio ativo são apagadas (na partida e a cada login); a auditoria não é tocada.
 - `APP_ENV=production` desliga `/docs`, `/redoc` e `/openapi.json` (padrão `development` não muda nada).

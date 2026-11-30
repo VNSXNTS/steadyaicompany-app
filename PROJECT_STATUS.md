@@ -132,6 +132,9 @@ Branch `fix/fase-17b-seguranca` (base `feature/fase-17-testes`). SQLite 444 pass
 ## Fase 18 — Preparação de produção (2026-11-30)
 Branch `feature/fase-18-producao` (base `fix/fase-17b-seguranca`). Estrutura conferida por testes e `docker compose config`; lista do que NÃO foi verificado em `docs/PRODUCAO.md` seção 6.
 
+## Verificação local (2026-11-30)
+`deploy/verificar_painel.py` (Playwright) + `docs/VERIFICACAO-LOCAL.md`. Rodado aqui contra backend real: 65 verificações, 0 falhas, depois de corrigir uma falha real que o próprio script achou (tela Configurações com 51px de rolagem horizontal no celular, por causa de uma URL longa; corrigido em `Settings.tsx`). Painel: 26 testes, `tsc` e build limpos. **Ainda não rodado no seu computador nem contra o Docker de produção.**
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
 - Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.
