@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Steady AI Company (v0.2.0 + autenticação em revisão no PR nº 1, 2026-11-21)
+# PROJECT_STATUS — Steady AI Company (atualizado na Fase 19, 2026-12-01)
 
 Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 
@@ -8,7 +8,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 1 Diagnóstico e arquitetura | 🟡 | Sem acesso ao GitHub nesta sessão; arquitetura documentada neste arquivo e no README. Diagnóstico de repositório existente não foi feito. |
 | 2 Estrutura inicial | ✅ | backend/, frontend/, workflows/, Docker, .env.example |
 | 3 Banco de dados | 🟡 | **Em revisão (branch `feature/fase-03-banco`, empilhada sobre o PR nº 1), não mesclada.** Feito e testado: Alembic com migração `0001` idempotente (adota banco v0.2), SQLite e **PostgreSQL 16.15 real** (suíte inteira), backup/restauração em ambos, teste de deriva modelo×migração. **Faltam/NÃO testado:** `docker compose` (sem daemon na sessão), backup agendado, trava entre réplicas, restauração entre versões do PostgreSQL. Ver `docs/BANCO.md`. |
-| 4 Backend e autenticação | 🟡 | **Em revisão (PR nº 1), não mesclada.** Feito e testado: conta do proprietário via ambiente, hash PBKDF2-HMAC-SHA256, sessão `HttpOnly` + `SameSite=Strict` de 12h, logout que invalida no servidor, bloqueio por IP, auditoria de login sem senha, `X-API-Key` desligada por padrão. **Faltam** (escopo original): CLI de criação de usuário, bloqueio por usuário, CSRF, hash argon2/bcrypt, teste manual no navegador. |
+| 4 Backend e autenticação | ✅ | Base na `main` (via pilha mesclada no PR nº 16); o PR nº 1 ficou redundante. **Fase 19 (branch `fix/fase-19-autenticacao`, em revisão):** argon2id com conversão automática do PBKDF2, bloqueio por conta (10 falhas → 15 min) além do bloqueio por IP, token CSRF, linha de comando de contas. Testado em SQLite, PostgreSQL 16 e Chromium headless. **Falta:** tela de usuários e troca de senha no painel; Windows. |
 | 5 Sistema de tarefas | ✅ | prioridades, dependências, retentativas, logs, cancelamento, auditoria |
 | 6 CEO Agent | ✅ | pipeline fixo `new_product` de 10 passos; para na aprovação |
 | 7 12 agentes | 🟡 | **Ferramentas reais em 2 lotes, sem IA, rede nem custo.** 1º lote (PR nº 5, branch `feature/fase-07-agentes`): CFO `financial_summary`, Product Creator `steady_payoff_xlsx`, Quality Guardian `review_xlsx` (recalcula no LibreOffice e confere contra cálculo independente). 2º lote (branch `feature/fase-07b-agentes`, empilhada sobre o PR nº 5, em revisão): Chief Strategy Officer `experiment_review` (regras de `experiments` + nível de confiança e riscos), Sales Manager `sales_report` (vendas, receita líquida e taxa de reembolso por produto; margem de reembolso nula sem receita bruta; **sem conversão de funil**, pois não há visitas/cliques), Competitor Analyst `offer_comparison` (só as ofertas informadas na tarefa; nada é coletado da internet). Tarefa só usa ferramenta com `input.tool`. **Faltam (6 agentes):** Market Hunter (exige token do Apify), Creative Director, Growth Strategist, Customer Success, Social Media Manager, Product Architect; **3º passo (branch `feature/fase-07c-ceo-ferramentas`, em revisão):** o CEO ganhou o roteiro opt-in `steady_payoff_build` (planilha → revisão do Quality Guardian → relatório de vendas → resumo financeiro), sem IA, custo nem etapa de risco; o roteiro `new_product` não mudou. O relatório executivo agora sinaliza revisões `rejected` e `approved_with_gaps`. Ainda sem tela de download de arquivos. |
@@ -135,11 +135,17 @@ Branch `feature/fase-18-producao` (base `fix/fase-17b-seguranca`). Estrutura con
 ## Verificação local (2026-11-30)
 `deploy/verificar_painel.py` (Playwright) + `docs/VERIFICACAO-LOCAL.md`. Rodado aqui contra backend real: 65 verificações, 0 falhas, depois de corrigir uma falha real que o próprio script achou (tela Configurações com 51px de rolagem horizontal no celular, por causa de uma URL longa; corrigido em `Settings.tsx`). Painel: 26 testes, `tsc` e build limpos. **Ainda não rodado no seu computador nem contra o Docker de produção.**
 
+## Fase 19 — Autenticação fechada (2026-12-01)
+Branch `fix/fase-19-autenticacao` (base `feature/fase-18-producao`). Resultados reais: backend SQLite **480 passed, 3 skipped** (455 + 25); PostgreSQL 16 real **483 passed, 0 skipped**; painel **28 passed**, `tsc -b` e `vite build` limpos; `pip-audit` sem vulnerabilidades conhecidas (`argon2-cffi` 25.1.0).
+- Mutação: 28 quebras no backend (hash volta a PBKDF2, sem conversão, sem rehash de argon2 fraco, hash falso não-argon2, falha sem contar por conta, bloqueio da conta ignorado, bloqueio de 24h, sucesso sem zerar, e-mail inexistente sem contar, chave sem normalizar, colisão com IP, unlock sem efeito, CSRF desligado, só em POST, aceita qualquer valor, igual ao da sessão, não ligado à sessão, sessão sem HttpOnly, CSRF sem Strict, logout sem apagar CSRF, `/auth/me` sem repor, CLI sem encerrar sessões ao trocar senha e ao desativar, senha curta aceita, repetição não conferida, senha na auditoria, conta duplicada) → 28 pegas. Uma delas foi um mutante inválido na 1ª rodada (não vazava a senha de fato) e foi refeita. Painel: 4 quebras (token em GET, token nunca enviado, cookie errado, método em minúsculas) → 4 pegas depois de reforçar 1 teste. Arquivos restaurados com `cmp`.
+- Navegador real (Chromium headless via Playwright, backend uvicorn + painel compilado): login; cookies de sessão `HttpOnly`+`Strict` e CSRF legível+`Strict`; criar produto pela tela (201, com `X-CSRF-Token`); `fetch` sem token a partir da própria página → 403; recarregar e gravar de novo (201); logout apaga os dois cookies; 0 erros de JavaScript; senha ausente do log do servidor. 10 de 10.
+- **Não verificado:** Windows do proprietário; Firefox/Safari/celular; atrás do Caddy/HTTPS (o cookie `Secure` depende de `AUTH_COOKIE_SECURE=true`); `docker compose exec backend python -m app.cli` (sem daemon); custo de memória do argon2id (64 MiB por login) na máquina de 4 GB e na Oracle Free — esperado pequeno, não medido; vários workers disputando o mesmo contador de bloqueio.
+- **Trade-off aceito:** quem souber o seu e-mail pode trancar a conta por 15 min de cada vez errando a senha 10 vezes. Saída: `python -m app.cli unlock <email>`.
+
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).
-- Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD` (a senha passa por variável de ambiente); não há CLI nem tela de gerenciamento de contas.
-- Bloqueio de login é só por IP (atrás de proxy reverso o IP visto é o do proxy), não por usuário. Sem token CSRF (só `SameSite=Strict`).
-- Hash PBKDF2-HMAC-SHA256 com 260.000 rodadas, abaixo das 600.000 que a OWASP recomenda para essa combinação; o escopo pedia argon2 ou bcrypt.
+- Conta proprietária inicial vem de `OWNER_EMAIL` e `OWNER_PASSWORD`; contas extras e troca de senha só pela linha de comando (`python -m app.cli`), sem tela no painel.
+- Atrás de proxy reverso o IP visto pelo bloqueio por IP é o do proxy (o bloqueio por conta não depende disso).
 - A tabela `audit_logs` cresce a cada tentativa de login (inclusive bloqueadas); não há limpeza nem rotação.
 - Docker/compose não foram executados (sem daemon na sessão de desenvolvimento).
 - Migrações: existem `0001`, `0002` e `0003`. Mudar colunas de tabela existente exige nova migração revisada à mão; o `downgrade` da `0001` apaga todas as tabelas; instância única (sem trava de migração entre processos).
@@ -155,6 +161,6 @@ Branch `feature/fase-18-producao` (base `fix/fase-17b-seguranca`). Estrutura con
 ## Próximas tarefas
 1. Conectar GitHub e subir `main`/`develop`.
 2. Testar Ollama real e ajustar.
-3. Fechar a autenticação: CLI de usuário, bloqueio por usuário, CSRF, argon2/bcrypt, teste manual no navegador; depois gerenciamento de usuários e troca de senha no painel.
+3. Autenticação: tela de usuários e troca de senha no painel (a base da Fase 19 já existe).
 4. Ferramentas dos agentes (Market Hunter via Apify; Product Creator gerando XLSX).
 5. Telegram; webhooks do n8n.

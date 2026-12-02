@@ -1,5 +1,12 @@
 # Changelog
 
+## [Fase 19 – autenticação fechada]
+- **argon2id** (`argon2-cffi`, MIT) no lugar do PBKDF2. Hash antigo continua sendo lido e é convertido no primeiro login certo (auditoria `auth.password_rehashed`); argon2 com parâmetros mais fracos que os atuais também é refeito. O hash usado para e-mails inexistentes agora é argon2 (mesmo tempo de resposta).
+- **Bloqueio por conta:** 10 falhas na mesma conta em 15 min (de qualquer IP) bloqueiam a conta por 15 min, inclusive com a senha certa. E-mails inexistentes contam igual, para não revelar contas. O bloqueio por IP (5 falhas) continua. Sem migração: usa a tabela `login_attempts` com chave `sha256("user:" + email)`.
+- **Token CSRF:** sessão por cookie + método que muda estado exige `X-CSRF-Token` = HMAC-SHA256 da sessão (403 sem ele). Cookie `steady_csrf` legível e `SameSite=Strict`; `/auth/me` repõe o cookie; logout apaga. `X-API-Key` não precisa. O painel (`lib/api.ts`) envia o cabeçalho sozinho.
+- **Linha de comando** `python -m app.cli`: `create-user`, `set-password` (encerra sessões), `unlock`, `disable-user` (encerra sessões), `enable-user`, `list-users`. Senha só por prompt sem eco (duas vezes) ou `--password-stdin`; mínimo 12 caracteres; sem senha padrão; ações auditadas como `cli`, sem a senha.
+- Testes: +25 no backend (`test_fase19_autenticacao.py`), +2 no painel. Ajustados (não removidos): o teste de formato do hash (agora `$argon2id$`), o de bloqueio por IP (lê a linha do IP, já que agora existe também a da conta) e o cliente de `test_fase17_e2e.py` (envia o token CSRF, como o painel).
+
 ## [Fase 18 – preparação de produção] 
 - Novo `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, `docs/PRODUCAO.md`.
 - App: cabeçalhos de segurança em toda resposta; HSTS só em produção.

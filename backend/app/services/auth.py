@@ -4,6 +4,9 @@ import hmac
 import secrets
 import time
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
 from fastapi import HTTPException, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -11,29 +14,48 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.entities import AuditLog, AuthSession, LoginAttempt, User
 
-PASSWORD_HASH_ROUNDS = 260_000
 SESSION_TTL_SECONDS = 12 * 60 * 60
 LOGIN_WINDOW_SECONDS = 15 * 60
-LOGIN_MAX_FAILURES = 5
+LOGIN_MAX_FAILURES = 5  # por IP
+USER_MAX_FAILURES = 10  # por conta (maior que o do IP: o IP bloqueia primeiro num ataque de uma origem só)
+USER_LOCK_SECONDS = 15 * 60  # bloqueio curto: quem erra de propósito só tranca o dono por 15 min
+MIN_PASSWORD_LENGTH = 12
 SESSION_COOKIE = "steady_session"
-DUMMY_PASSWORD_HASH = (
-    "pbkdf2_sha256$260000$"
-    "AAAAAAAAAAAAAAAAAAAAAA$"
-    "9q6We4VltjMxPBmSgkDkFjl8f8NzRx6jvD3ktm+Vq9o"
-)
+CSRF_COOKIE = "steady_csrf"
+CSRF_HEADER = "X-CSRF-Token"
+
+# argon2id com os parâmetros padrão do argon2-cffi (RFC 9106, perfil de baixa memória: 64 MiB, t=3, p=4).
+_hasher = PasswordHasher()
+# Hash legado (Fase 4). Só é LIDO para converter a senha no próximo login; nada novo é gravado assim.
+LEGACY_PBKDF2_PREFIX = "pbkdf2_sha256$"
+# Hash de uma senha aleatória: o login de um e-mail inexistente gasta o mesmo tempo que o de um real.
+DUMMY_PASSWORD_HASH = _hasher.hash(secrets.token_urlsafe(32))
 
 
 def hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_HASH_ROUNDS)
-    return "pbkdf2_sha256${}${}${}".format(
-        PASSWORD_HASH_ROUNDS,
-        base64.urlsafe_b64encode(salt).decode().rstrip("="),
-        base64.urlsafe_b64encode(digest).decode().rstrip("="),
-    )
+    return _hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    if password_hash.startswith(LEGACY_PBKDF2_PREFIX):
+        return _verify_legacy_pbkdf2(password, password_hash)
+    try:
+        return _hasher.verify(password_hash, password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        return False
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    """Verdadeiro para hash legado (PBKDF2) ou argon2 com parâmetros mais fracos que os atuais."""
+    if password_hash.startswith(LEGACY_PBKDF2_PREFIX):
+        return True
+    try:
+        return _hasher.check_needs_rehash(password_hash)
+    except InvalidHashError:
+        return True
+
+
+def _verify_legacy_pbkdf2(password: str, password_hash: str) -> bool:
     try:
         algorithm, rounds, salt, expected = password_hash.split("$")
         if algorithm != "pbkdf2_sha256":
@@ -44,6 +66,31 @@ def verify_password(password: str, password_hash: str) -> bool:
         return hmac.compare_digest(actual, _b64decode(expected))
     except (ValueError, TypeError):
         return False
+
+
+def validate_new_password(password: str) -> None:
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"A senha deve ter pelo menos {MIN_PASSWORD_LENGTH} caracteres")
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def validate_email(email: str) -> str:
+    email = normalize_email(email)
+    if "@" not in email or any(char.isspace() for char in email) or len(email) > 254:
+        raise ValueError("E-mail inválido")
+    return email
+
+
+def csrf_token_for(session_token: str) -> str:
+    """Token CSRF derivado da sessão. Quem não lê o cookie HttpOnly da sessão não consegue calcular."""
+    return hmac.new(session_token.encode(), b"steady-csrf-v1", hashlib.sha256).hexdigest()
+
+
+def csrf_valid(session_token: str, header_value: str | None) -> bool:
+    return bool(header_value) and hmac.compare_digest(csrf_token_for(session_token), header_value)
 
 
 def _b64decode(value: str) -> bytes:
@@ -58,8 +105,8 @@ def ensure_owner_account(db: Session) -> None:
         raise ValueError("Configure OWNER_EMAIL e OWNER_PASSWORD juntos")
     if "@" not in settings.owner_email or any(char.isspace() for char in settings.owner_email):
         raise ValueError("OWNER_EMAIL deve ser um endereço de e-mail válido")
-    if len(settings.owner_password) < 12:
-        raise ValueError("OWNER_PASSWORD deve ter pelo menos 12 caracteres")
+    if len(settings.owner_password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"OWNER_PASSWORD deve ter pelo menos {MIN_PASSWORD_LENGTH} caracteres")
     existing = db.scalar(select(User).where(User.email == settings.owner_email))
     if existing is None:
         db.add(User(email=settings.owner_email, password_hash=hash_password(settings.owner_password)))
@@ -85,6 +132,12 @@ def _ip_hash(ip: str) -> str:
     return hashlib.sha256(ip.encode()).hexdigest()
 
 
+def _user_key(email: str) -> str:
+    """Chave do contador por conta na tabela login_attempts (a coluna se chama ip_hash por histórico).
+    O prefixo impede colisão com o hash de um IP."""
+    return hashlib.sha256(("user:" + normalize_email(email)).encode()).hexdigest()
+
+
 def audit_auth(db: Session, action: str, ip: str, *, email: str | None = None, **detail) -> None:
     """Auditoria de autenticação. NUNCA recebe a senha. Em falhas o e-mail digitado não é gravado
     (pode ser uma senha digitada no campo errado); só o IP em hash e se a conta existe."""
@@ -92,55 +145,95 @@ def audit_auth(db: Session, action: str, ip: str, *, email: str | None = None, *
     db.commit()
 
 
-def ensure_login_allowed(db: Session, ip: str, now: int) -> None:
-    attempt = db.get(LoginAttempt, _ip_hash(ip))
+def _blocked(db: Session, key: str, now: int) -> int | None:
+    attempt = db.get(LoginAttempt, key)
     if attempt and attempt.blocked_until and attempt.blocked_until > now:
-        audit_auth(db, "auth.login_blocked", ip)
-        retry_after = attempt.blocked_until - now
-        raise HTTPException(
-            429,
-            "Muitas tentativas de login. Tente novamente mais tarde.",
-            headers={"Retry-After": str(retry_after)},
-        )
+        return attempt.blocked_until - now
+    return None
 
 
-def record_login_failure(db: Session, ip: str, now: int) -> None:
-    ip_hash = _ip_hash(ip)
-    attempt = db.get(LoginAttempt, ip_hash)
+def ensure_login_allowed(db: Session, ip: str, now: int, email: str | None = None) -> None:
+    """Bloqueia por IP e, se o e-mail vier, por conta. A conta bloqueada recusa até a senha certa
+    (é o que impede adivinhar a senha a partir de muitos IPs) até o bloqueio curto vencer ou
+    alguém rodar `python -m app.cli unlock <email>` no servidor."""
+    for scope, key in (("ip", _ip_hash(ip)), ("user", _user_key(email) if email else None)):
+        if key is None:
+            continue
+        retry_after = _blocked(db, key, now)
+        if retry_after is not None:
+            audit_auth(db, "auth.login_blocked", ip, scope=scope)
+            raise HTTPException(
+                429,
+                "Muitas tentativas de login. Tente novamente mais tarde.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+
+def _bump(db: Session, key: str, now: int, max_failures: int, lock_seconds: int) -> None:
+    attempt = db.get(LoginAttempt, key)
     if attempt is None:
-        attempt = LoginAttempt(ip_hash=ip_hash, failures=0, window_started_at=now)
+        attempt = LoginAttempt(ip_hash=key, failures=0, window_started_at=now)
         db.add(attempt)
     elif now - attempt.window_started_at >= LOGIN_WINDOW_SECONDS:
         attempt.failures = 0
         attempt.window_started_at = now
         attempt.blocked_until = None
     attempt.failures += 1
-    if attempt.failures >= LOGIN_MAX_FAILURES:
-        attempt.blocked_until = now + LOGIN_WINDOW_SECONDS
+    if attempt.failures >= max_failures:
+        attempt.blocked_until = now + lock_seconds
+
+
+def record_login_failure(db: Session, ip: str, now: int, email: str | None = None) -> None:
+    _bump(db, _ip_hash(ip), now, LOGIN_MAX_FAILURES, LOGIN_WINDOW_SECONDS)
+    if email:
+        # Conta também para e-mails que não existem: a resposta não pode revelar quais contas existem.
+        _bump(db, _user_key(email), now, USER_MAX_FAILURES, USER_LOCK_SECONDS)
     db.commit()
 
 
-def clear_login_failures(db: Session, ip: str) -> None:
-    attempt = db.get(LoginAttempt, _ip_hash(ip))
-    if attempt:
-        db.delete(attempt)
-        db.commit()
+def clear_login_failures(db: Session, ip: str, email: str | None = None) -> None:
+    for key in (_ip_hash(ip), _user_key(email) if email else None):
+        attempt = db.get(LoginAttempt, key) if key else None
+        if attempt:
+            db.delete(attempt)
+    db.commit()
+
+
+def unlock_user(db: Session, email: str) -> bool:
+    """Remove o bloqueio por conta (uso administrativo, pela linha de comando). Não mexe no bloqueio por IP."""
+    attempt = db.get(LoginAttempt, _user_key(email))
+    if attempt is None:
+        return False
+    db.delete(attempt)
+    db.commit()
+    return True
+
+
+def revoke_sessions(db: Session, user_id: int) -> int:
+    count = db.execute(delete(AuthSession).where(AuthSession.user_id == user_id)).rowcount
+    db.commit()
+    return count or 0
 
 
 def authenticate(db: Session, email: str, password: str, ip: str) -> tuple[User, str]:
     now = int(time.time())
-    ensure_login_allowed(db, ip, now)
-    normalized_email = email.strip().lower()
+    normalized_email = normalize_email(email)
+    ensure_login_allowed(db, ip, now, normalized_email)
     user = db.scalar(select(User).where(User.email == normalized_email))
     password_valid = verify_password(
         password, user.password_hash if user else DUMMY_PASSWORD_HASH
     )
     valid = user is not None and password_valid
     if not valid or not user.is_active:
-        record_login_failure(db, ip, now)
+        record_login_failure(db, ip, now, normalized_email)
         audit_auth(db, "auth.login_failed", ip, known_user=user is not None)
         raise HTTPException(401, "E-mail ou senha inválidos")
-    clear_login_failures(db, ip)
+    clear_login_failures(db, ip, normalized_email)
+    if password_needs_rehash(user.password_hash):
+        # Converte a senha antiga (PBKDF2) para argon2id no primeiro login certo, sem pedir nada ao dono.
+        user.password_hash = hash_password(password)
+        db.commit()
+        audit_auth(db, "auth.password_rehashed", ip, email=user.email)
     purge_stale(db, now)
     raw_token = secrets.token_urlsafe(32)
     db.add(AuthSession(
@@ -163,8 +256,21 @@ def set_session_cookie(response: Response, token: str) -> None:
         samesite="strict",
         path="/",
     )
+    # Cookie legível pelo painel (não HttpOnly) só para o JavaScript devolver o valor no cabeçalho
+    # X-CSRF-Token. Um site de fora não lê este cookie nem consegue calculá-lo.
+    response.set_cookie(
+        CSRF_COOKIE,
+        csrf_token_for(token),
+        max_age=SESSION_TTL_SECONDS,
+        httponly=False,
+        secure=get_settings().auth_cookie_secure,
+        samesite="strict",
+        path="/",
+    )
 
 
 def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=get_settings().auth_cookie_secure,
+                           samesite="strict")
+    response.delete_cookie(CSRF_COOKIE, path="/", httponly=False, secure=get_settings().auth_cookie_secure,
                            samesite="strict")

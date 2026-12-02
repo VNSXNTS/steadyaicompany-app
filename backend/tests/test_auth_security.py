@@ -54,7 +54,7 @@ def test_password_is_stored_only_as_hash(db):
     user = db.query(User).one()
     assert user.password_hash != PASSWORD
     assert PASSWORD not in user.password_hash
-    assert user.password_hash.startswith("pbkdf2_sha256$")
+    assert user.password_hash.startswith("$argon2id$")  # Fase 19: argon2id (era PBKDF2)
     # a senha em texto puro não pode estar em NENHUMA coluna de NENHUMA tabela
     insp = inspect(engine)
     with engine.connect() as conn:

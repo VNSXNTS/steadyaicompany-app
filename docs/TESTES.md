@@ -60,10 +60,10 @@ Quebrei de propósito: não normalizar a ação de risco; não gravar o nome can
 - **Navegador real:** o painel só foi testado em jsdom. Capturas em navegador e celular existem apenas da v0.2; as telas das Fases 11, 13, 16 **não** foram vistas em navegador real nem no celular.
 - **Arquivos abertos nos programas finais:** PDF e CSV no Excel/Calc, planilha no Excel (o PDF só foi conferido renderizado em Linux).
 - **Acessibilidade e XSS no painel:** não auditados.
-- **Teste de ponta a ponta com navegador (Playwright):** não existe.
+- **Teste de ponta a ponta com navegador (Playwright):** só o roteiro manual `deploy/verificar_painel.py` e, na Fase 19, uma rodada em Chromium headless (login, criar produto com token CSRF, POST sem token recusado, recarregar, logout). Não está na suíte automática.
 
 **Segurança (itens conhecidos, abertos)**
-- Bloqueio de login só por IP (decisão pendente: bloqueio por usuário deixaria um atacante trancar o dono para fora); sem CSRF além do `SameSite=Strict`; hash PBKDF2 (não argon2); sem limite de taxa nos webhooks; corpo enviado em pedaços sem `Content-Length` não é cortado pelo app (cabe ao proxy da produção); `/docs` fica público fora de `APP_ENV=production`; a trilha de auditoria cresce sem limpeza (de propósito); janela entre conferir e servir arquivo para download.
+- (Fase 19 fechou: bloqueio por conta, token CSRF, argon2id e linha de comando de contas.) Bloqueio por conta permite a quem souber o seu e-mail trancar você por até 15 min por vez (trade-off aceito; `python -m app.cli unlock`); sem limite de taxa nos webhooks; corpo enviado em pedaços sem `Content-Length` não é cortado pelo app (cabe ao proxy da produção); `/docs` fica público fora de `APP_ENV=production`; a trilha de auditoria cresce sem limpeza (de propósito); janela entre conferir e servir arquivo para download.
 - **Varredura de vulnerabilidades:** só cobre o que as bases públicas conhecem no dia; não substitui revisão.
 - **Revisão de segurança por pessoa independente:** não houve.
 
