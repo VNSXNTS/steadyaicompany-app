@@ -110,8 +110,10 @@ def test_backup_script_is_safe():
     assert t.startswith("#!/usr/bin/env bash") and "set -euo pipefail" in t
     assert "umask 077" in t and "pg_restore --list" in t       # arquivo privado e verificado
     assert os.access(p, os.X_OK)
-    if shutil.which("bash"):
-        assert subprocess.run(["bash", "-n", str(p)]).returncode == 0
+    # Caminho relativo + cwd: no Windows o "bash" do PATH costuma ser o do WSL, que não entende C:\...
+    # Sem um bash que funcione (WSL sem distribuição, por exemplo), a checagem de sintaxe é pulada.
+    if shutil.which("bash") and subprocess.run(["bash", "-c", "true"], capture_output=True).returncode == 0:
+        assert subprocess.run(["bash", "-n", p.name], cwd=p.parent).returncode == 0
 
 
 # ---- .env.example documenta as variáveis usadas pelo compose de produção ----
