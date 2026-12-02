@@ -30,6 +30,8 @@ def owner(db):
         r = c.post("/auth/login", json={"email": "owner@example.com", "password": "test-password"})
         assert r.status_code == 200
         assert "X-API-Key" not in c.headers and "x-api-key" not in c.headers
+        # Fase 19: como o painel, devolve o token CSRF (do cookie legível) nos métodos que mudam estado.
+        c.headers["X-CSRF-Token"] = c.cookies["steady_csrf"]
         yield c
 
 

@@ -1,3 +1,4 @@
+import logging
 import os
 import tempfile
 
@@ -39,3 +40,12 @@ def db():
 def client(db):
     with TestClient(app, headers={"X-API-Key": "test-key"}) as c:
         yield c
+
+
+@pytest.fixture()
+def caplog(caplog, monkeypatch):
+    """Sobrescreve o caplog do pytest para enxergar os loggers "steady.*" em qualquer versão.
+    O logger "steady" tem propagate=False (de propósito, em produção); o pytest 9 instala a captura
+    nesses loggers e o pytest 8 não, então sem isto os testes de log falhavam só no pytest 8 (Windows)."""
+    monkeypatch.setattr(logging.getLogger("steady"), "propagate", True)
+    return caplog

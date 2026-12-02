@@ -19,6 +19,26 @@ describe("api client", () => {
     expect(h).toHaveBeenCalled();
     window.removeEventListener("steady:unauthorized", h);
   });
+  it("envia o token CSRF do cookie só em métodos que mudam estado", async () => {
+    document.cookie = "steady_csrf=abc123; path=/";
+    const f = vi.fn().mockImplementation(() => Promise.resolve(new Response("{}", { status: 200 })));
+    vi.stubGlobal("fetch", f);
+    await request("/x", { method: "POST" });
+    await request("/x", { method: "put" });
+    await request("/x");
+    await request("/x", { method: "get" });
+    expect(f.mock.calls[0][1].headers["X-CSRF-Token"]).toBe("abc123");
+    expect(f.mock.calls[1][1].headers["X-CSRF-Token"]).toBe("abc123");
+    expect(f.mock.calls[2][1].headers["X-CSRF-Token"]).toBeUndefined();
+    expect(f.mock.calls[3][1].headers["X-CSRF-Token"]).toBeUndefined();
+    document.cookie = "steady_csrf=; path=/; max-age=0";
+  });
+  it("sem cookie CSRF não inventa cabeçalho", async () => {
+    const f = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    await request("/x", { method: "POST" });
+    expect(f.mock.calls[0][1].headers["X-CSRF-Token"]).toBeUndefined();
+  });
   it("servidor fora do ar vira mensagem legível", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fail")));
     await expect(request("/x")).rejects.toBeInstanceOf(ApiError);

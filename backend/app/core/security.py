@@ -2,16 +2,21 @@ import secrets
 import hashlib
 import time
 
-from fastapi import Cookie, Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models.entities import AuthSession, User
+from app.services.auth import csrf_valid
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def require_admin(
+    request: Request,
     x_api_key: str | None = Header(default=None),
+    x_csrf_token: str | None = Header(default=None),
     steady_session: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> str:
@@ -22,6 +27,9 @@ def require_admin(
         if session and session.expires_at > int(time.time()):
             user = db.get(User, session.user_id)
             if user and user.is_active:
+                # Sessão por cookie: método que muda estado exige o token CSRF da própria sessão.
+                if request.method not in SAFE_METHODS and not csrf_valid(steady_session, x_csrf_token):
+                    raise HTTPException(403, "Token CSRF ausente ou inválido. Recarregue a página e tente de novo.")
                 return user.email
         raise HTTPException(401, "Sessão inválida ou expirada")
 

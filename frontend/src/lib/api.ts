@@ -103,13 +103,27 @@ export function describeDetail(detail: unknown): string {
   return "Erro inesperado";
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Lê o cookie CSRF (não HttpOnly) que o backend grava no login; o cookie da sessão continua HttpOnly. */
+export function csrfToken(): string | null {
+  const match = document.cookie.split("; ").find((part) => part.startsWith("steady_csrf="));
+  return match ? decodeURIComponent(match.slice("steady_csrf=".length)) : null;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const csrf = SAFE_METHODS.has(method) ? null : csrfToken();
   let res: Response;
   try {
     res = await fetch(API_BASE + path, {
       ...init,
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+        ...(init.headers ?? {}),
+      },
     });
   } catch {
     throw new ApiError(0, "Não foi possível falar com o servidor. Confira se o backend está rodando.");

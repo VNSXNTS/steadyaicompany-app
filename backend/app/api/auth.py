@@ -7,11 +7,15 @@ from sqlalchemy.orm import Session
 from app.core.security import require_admin
 from app.database.session import get_db
 from app.models.entities import AuthSession, User
+from app.core.config import get_settings
 from app.services.auth import (
+    CSRF_COOKIE,
     SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
     audit_auth,
     authenticate,
     clear_session_cookie,
+    csrf_token_for,
     set_session_cookie,
 )
 
@@ -31,7 +35,15 @@ def login(body: LoginInput, request: Request, response: Response, db: Session = 
 
 
 @router.get("/me")
-def current_user(email: str = Depends(require_admin)):
+def current_user(
+    response: Response,
+    email: str = Depends(require_admin),
+    steady_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+):
+    if steady_session:
+        # Repõe o cookie CSRF (ex.: sessão aberta antes desta versão, ou cookie apagado pelo navegador).
+        response.set_cookie(CSRF_COOKIE, csrf_token_for(steady_session), max_age=SESSION_TTL_SECONDS,
+                            httponly=False, secure=get_settings().auth_cookie_secure, samesite="strict", path="/")
     return {"email": email}
 
 

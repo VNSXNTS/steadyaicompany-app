@@ -21,14 +21,24 @@ Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000.
 Defina `OWNER_EMAIL`, `OWNER_PASSWORD` (mínimo 12 caracteres) e `POSTGRES_PASSWORD` no `.env` e rode `docker compose up --build`. Painel em http://localhost:8000.
 
 ## Autenticação
-- A primeira inicialização cria a conta proprietária a partir de `OWNER_EMAIL` e `OWNER_PASSWORD`; usuários e hashes de senha ficam no banco. O hash usa PBKDF2-HMAC-SHA256.
+- A primeira inicialização cria a conta proprietária a partir de `OWNER_EMAIL` e `OWNER_PASSWORD`; usuários e hashes de senha ficam no banco. O hash usa **argon2id** (`argon2-cffi`); senhas antigas em PBKDF2 são convertidas sozinhas no primeiro login certo.
 - O login usa sessão opaca em cookie `HttpOnly`, `SameSite=Strict`, com validade de 12 horas; o token só existe em hash no banco e o logout o apaga no servidor. `AUTH_COOKIE_SECURE=true` deve ser usado atrás de HTTPS.
 - Login, falha, bloqueio e logout são gravados na auditoria (`audit_logs`, ações `auth.*`). A senha nunca é gravada; em falhas nem o e-mail digitado é gravado.
-- Após cinco falhas de login do mesmo IP em 15 minutos, novos logins são bloqueados por 15 minutos. O contador é persistido no banco.
+- Após cinco falhas de login do mesmo IP em 15 minutos, novos logins desse IP são bloqueados por 15 minutos. Após **dez falhas na mesma conta** (de qualquer IP) em 15 minutos, a conta fica bloqueada por **15 minutos**, inclusive para a senha certa. Para liberar antes: `python -m app.cli unlock <email>` no servidor. Os contadores ficam no banco.
+- **CSRF:** além do `SameSite=Strict`, toda requisição que muda dados feita com o cookie de sessão precisa do cabeçalho `X-CSRF-Token`. O valor é derivado da sessão e vai num cookie legível `steady_csrf`; o painel envia sozinho. Integrações com `X-API-Key` não precisam dele.
 - `ADMIN_API_KEY` é opcional e vem **vazia** (`X-API-Key` desligada). Só preencha se uma integração precisar dela; o painel não usa. Sem conta proprietária e sem chave de integração, endpoints protegidos falham fechados.
 - Todos os segredos do `.env.example` ficam vazios de propósito. Não existe senha padrão.
-- **Ainda não existe** (ver `PROJECT_STATUS.md`): CLI para criar usuários, bloqueio por usuário (hoje só por IP), token CSRF, hash argon2/bcrypt (hoje PBKDF2, 260.000 rodadas).
-- A senha inicial é criada apenas quando a conta não existe; para trocar credenciais, atualize o banco por procedimento administrativo seguro antes de alterar/remover os valores de bootstrap.
+- A senha inicial é criada apenas quando a conta não existe. Para administrar contas, use a linha de comando, dentro de `backend/` (a senha é pedida sem eco, duas vezes, ou lida da entrada com `--password-stdin`; **nunca** como argumento):
+  ```
+  python -m app.cli create-user voce@exemplo.com
+  python -m app.cli set-password voce@exemplo.com   # encerra as sessões abertas da conta
+  python -m app.cli unlock voce@exemplo.com         # tira o bloqueio por conta
+  python -m app.cli disable-user voce@exemplo.com   # também encerra as sessões
+  python -m app.cli enable-user voce@exemplo.com
+  python -m app.cli list-users
+  ```
+  No Docker: `docker compose exec backend python -m app.cli ...`.
+- Ainda não existe tela de usuários nem troca de senha pelo painel.
 
 ## Painel
 Telas: Visão geral, Agentes, Tarefas, Comunicação, Experimentos, Aprovações, Produtos, Financeiro, Configurações. Arquivos gerados por ferramentas (ex.: planilha Steady Payoff) baixam pela tarefa; o servidor recusa o download se o arquivo mudou desde a geração (SHA-256). Testado só de forma automatizada nesta fase; teste manual no navegador ainda pendente.
