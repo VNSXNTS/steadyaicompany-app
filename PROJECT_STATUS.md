@@ -21,7 +21,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 14 Landing + checklist | ⬜ | checklist de 20 itens não implementado |
 | 15 Marketing e vendas | ⬜ | |
 | 16 Financeiro e relatórios | 🟡 | **Relatório do período + exportação CSV/PDF prontos e testados (branch `feature/fase-16-relatorios`, em revisão, não mesclada; ver `docs/RELATORIOS.md`).** Continuam sem existir: moeda em vendas/despesas gerais, conversão de moedas, relatório agendado/enviado por e-mail. **Recorte 16a (antecipado, em revisão na branch `feature/fase-16a-experimentos`, empilhada sobre o PR nº 2):** experimentos de validação com CPA, ROI e recomendação por regras, só API. Primeiro teste: EUA/USD (decisão do proprietário). Parâmetros do 1º experimento ainda a definir. **Recorte 16b (branch `feature/fase-16b-validacao`, empilhada sobre o PR nº 3, em revisão):** checklist atestado + 3 ângulos antes de pedir aprovação, evento sazonal, escala só após validar. Order bump, tela e conversão de moedas **não existem**. Ver `docs/EXPERIMENTOS.md`. |
-| 17 Testes completos | 🟡 | ver abaixo |
+| 17 Testes completos | 🟡 | **Branch `feature/fase-17-testes` (base `main`), em revisão.** SQLite 434 passed/3 skipped, PostgreSQL 437/0, cobertura de linhas 98%, painel 26. Achou e corrigiu uma brecha da regra nº 3 (grafia da ação de risco). Lista honesta do que não está testado em `docs/TESTES.md`. |
 | 18 Produção | ⬜ | backups, HTTPS, monitoramento externo |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
@@ -122,6 +122,9 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 ## Fase 16 — Relatórios financeiros (2026-11-30)
 Branch `feature/fase-16-relatorios` (base `feature/fase-13-steady-payoff`, sem a Fase 14). Resultados reais: backend SQLite 398 passed, 3 skipped; backend PostgreSQL 16 401 passed, 0 skipped; painel 26 passed (`tsc -b` e `vite build` limpos). 10 mutações no backend e 6 no painel derrubam testes (quebrei líquida, limite do período, fórmula do CSV, margem/ROI sem base, escape do PDF, auditoria, BOM, validação; links do período, período inválido, refazer busca). Uma mutação minha no painel foi um no-op (arquivo errado) e foi refeita no arquivo certo.
 NÃO verificado: PDF e CSV abertos em Excel/Calc/celular; muitos milhares de linhas; Windows do proprietário. Limitação conhecida: vendas e despesas gerais não têm coluna de moeda (relatório só soma e avisa).
+
+## Fase 17 — Testes (2026-11-30)
+Resultados reais: backend SQLite 434 passed, 3 skipped; PostgreSQL 16 437 passed, 0 skipped; cobertura de linhas 98% (50 de 2565 linhas sem teste); painel 26 passed, `tsc -b` limpo. 36 testes novos. Mutações pegas: 6 nesta fase (uma delas revelou um teste fraco de logout, corrigido). **Não testado:** ver `docs/TESTES.md` (Ollama de ponta a ponta, Telegram/n8n/Claude/Gemini reais, Docker, Windows, navegador real, varredura de vulnerabilidades das dependências, revisão independente).
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

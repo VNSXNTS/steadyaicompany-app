@@ -67,3 +67,6 @@ Peça ao CEO o roteiro `steady_payoff_release` (painel: Tarefas → Roteiro). El
 
 ## Relatórios financeiros
 Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resumo, vendas, despesas). Detalhes, fórmulas e limites em `docs/RELATORIOS.md`.
+
+## Testes
+Como rodar, números reais e a lista do que **não** está testado: `docs/TESTES.md`.

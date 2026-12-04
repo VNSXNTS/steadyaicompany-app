@@ -53,6 +53,8 @@ def create_task(
 
     # A aprovação é decidida pela política, nunca por quem cria a tarefa.
     needs_approval = policy.is_risky(action)
+    if needs_approval:
+        action = policy.normalize(action)  # grava o nome canônico (aprovação, Telegram e painel veem o mesmo)
     task = Task(
         agent_key=agent_key,
         department=agent.department,
