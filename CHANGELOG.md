@@ -1,5 +1,9 @@
 # Changelog
 
+## [Fase 20b – rota alternativa e necessidade real]
+- +2 agentes (19 no total), por regras: **Route Scout** (`saturation_check`: mais do mesmo × rota alternativa, a partir das ofertas parecidas informadas e dos critérios de escolha) e **Need Validator** (`real_need_check`: necessidade real, motivo de compra, promessa vaga e prazo até a data sazonal).
+- `docs/LOW-TICKET.md` atualizado. Testes: +17 (`test_fase20b_rota_necessidade.py`); 5 contagens ajustadas.
+
 ## [Fase 20 – agentes do método low ticket]
 - 4 agentes novos (17 no total), por regras, sem IA, rede nem custo: **Concept Analyst** (`offer_triage`: 9 elementos, 10 características, sinais e CPM de referência → MANTER/INVESTIGAR/DESCARTAR; `offer_election`: compara 2 a 5 triagens e registra escolha + justificativa), **Adjacency Modeler** (`adjacency_check`: cópia, adjacente ou "passou do ponto", e meio coerente), **Offer Builder** (`launch_kit`: kit em Markdown com prompts de produto, copy e mockups e checklist de checkout; garantia mínima de 7 dias) e **Campaign Planner** (`campaign_plan`: 3 criativos dor/desejo/resultado, links com UTM, checklist Meta + UTMify, ganchos conferidos contra frases de risco).
 - `app/services/tool_base.py` com as peças comuns das ferramentas; `agent_tools` continua exportando `ToolError` e `artifacts_dir`.

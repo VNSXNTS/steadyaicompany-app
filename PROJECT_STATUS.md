@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Steady AI Company (atualizado na Fase 20, 2026-12-06)
+# PROJECT_STATUS — Steady AI Company (atualizado na Fase 20b, 2026-12-06)
 
 Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 
@@ -24,6 +24,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 17 Testes completos | 🟡 | **Branch `feature/fase-17-testes` (base `main`), em revisão.** SQLite 434 passed/3 skipped, PostgreSQL 437/0, cobertura de linhas 98%, painel 26. Achou e corrigiu uma brecha da regra nº 3 (grafia da ação de risco). Lista honesta do que não está testado em `docs/TESTES.md`. |
 | 18 Produção | 🟡 | **Só a parte sem custo, branch `feature/fase-18-producao`.** `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, cabeçalhos de segurança, `docs/PRODUCAO.md`. **Nada foi executado em Docker/Caddy** (sem daemon). Hospedagem, domínio e HTTPS reais ficam com você (custo). |
 | 20 Agentes low ticket | 🟡 | **Branch `feature/fase-20-agentes-low-ticket` (base `fix/fase-19-autenticacao`), em revisão.** 4 agentes novos do método do curso "A Rota do Low Ticket" (17 no total): Concept Analyst (`offer_triage`, `offer_election`), Adjacency Modeler (`adjacency_check`), Offer Builder (`launch_kit`), Campaign Planner (`campaign_plan`). Por regras, sem IA, rede nem custo. Ver `docs/LOW-TICKET.md`. |
+| 20b Rota e necessidade | 🟡 | **Branch `feature/fase-20b-rota-necessidade` (base `feature/fase-20-agentes-low-ticket`), em revisão.** +2 agentes (19 no total): Route Scout (`saturation_check`, Aula 4) e Need Validator (`real_need_check`, Aula 5). Por regras, sem IA, rede nem custo. |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
 - Backend: `python -m pytest -q` → **56 passed**, 0 falhas, 0 erros (39 existentes + 17 em `test_auth_security.py`).
@@ -149,6 +150,13 @@ Branch `feature/fase-20-agentes-low-ticket` (base `fix/fase-19-autenticacao`). R
 - Mutação: 18 quebras (corte de visualizações e de comparação, CPM, MANTER sem as 10 características, página inativa sem descarte, página desconhecida contando como ativa, ordem do ranking, escolha sem justificativa, escolha descartada, "passou do ponto" desligado, normalização de texto, meio com elemento proibido, garantia abaixo de 7 dias, bônus repetidos, link sem https, frase de risco por pedaço de palavra, ganchos iguais, triagem de outra ferramenta) → 17 pegas. 1 sobreviveu na 1ª rodada (página desconhecida = ativa) e ganhou teste próprio; a outra que sobrevive é equivalente (trocar a ordem MANTER/INVESTIGAR no ranking não muda nada, porque uma oferta MANTER já é a melhor em todos os critérios seguintes). Arquivo restaurado com `cmp`.
 - Ajustados (não removidos): 4 testes que contavam 13 agentes (agora 17) e 1 que contava 14 ferramentas (agora 19). `ToolError`, `artifacts_dir` e o registro de arquivo foram para `app/services/tool_base.py` e continuam exportados por `agent_tools`.
 - **Não verificado:** PostgreSQL nesta rodada; painel (não foi alterado nem reexecutado; as ferramentas aparecem pela lista da API); Windows; os prompts dos kits num assistente de IA de verdade; os números do curso (são heurísticas dele, usadas como estão).
+
+## Fase 20b — Rota alternativa e necessidade real (2026-12-06)
+Branch `feature/fase-20b-rota-necessidade` (base `feature/fase-20-agentes-low-ticket`). Backend SQLite **525 passed, 3 skipped** (508 + 17 em `test_fase20b_rota_necessidade.py`).
+- Mutação: 13 quebras (corte de saturação e sua comparação, comparação sem normalizar, diferencial superficial por pedaço de palavra, saturado com diferencial superficial, critérios ignorados, "já faz isso" ignorado, base sem dificuldade, prazo sazonal e data passada, promessa vaga desligada, sem exigir evidência de procura, sem aviso de "sem concorrência") → 13 pegas. Arquivo restaurado com `cmp`.
+- Ajustadas (não removidas): as mesmas 5 contagens (19 agentes, 21 ferramentas).
+- Os cortes (5 ofertas = saturado, 14 dias antes da data) e as listas de palavras são heurísticas nossas. Uma palavra foi tirada da lista de promessa vaga durante os testes ("energia" marcava tema técnico legítimo).
+- **Não verificado:** PostgreSQL, painel, Windows nesta rodada.
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

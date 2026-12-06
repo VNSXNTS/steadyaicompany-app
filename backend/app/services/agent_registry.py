@@ -1,4 +1,4 @@
-"""Registro dos 17 agentes (13 originais + 4 do método low ticket, Fase 20). Nenhum agente pode gastar dinheiro."""
+"""Registro dos 19 agentes (13 originais + 6 do método low ticket, Fases 20 e 20b). Nenhum agente pode gastar dinheiro."""
 from sqlalchemy.orm import Session
 
 from app.models.entities import Agent
@@ -42,6 +42,11 @@ AGENT_DEFS = [
     ("campaign_planner", "Campaign Planner", "growth",
      "Planeja os 3 criativos (dor, desejo, resultado), os links com UTM e o checklist de Meta e UTMify. Anunciar "
      "exige aprovação."),
+    ("route_scout", "Route Scout", "research",
+     "Diz se a ideia é 'mais do mesmo' ou uma rota alternativa, a partir das ofertas parecidas encontradas e dos "
+     "critérios de escolha. Não busca nada na internet."),
+    ("need_validator", "Need Validator", "research",
+     "Confere se a concepção tem necessidade real e motivo de compra e se uma data sazonal dá tempo de lançar."),
 ]
 
 AGENT_KEYS = [d[0] for d in AGENT_DEFS]

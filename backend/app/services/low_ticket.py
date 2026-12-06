@@ -10,12 +10,17 @@
   em Markdown, preenchido com a concepção modelada.
 - campaign_planner / campaign_plan: gera o esqueleto dos 3 criativos (dor, desejo, resultado), os links com UTM e o
   checklist de Meta + UTMify; confere os ganchos contra frases de promessa garantida.
+- route_scout / saturation_check (Fase 20b, Aula 4): diz se a ideia é "mais do mesmo" ou uma rota alternativa, a
+  partir das ofertas parecidas que você encontrou e dos critérios de escolha do curso.
+- need_validator / real_need_check (Fase 20b, Aula 5): confere se a concepção tem necessidade real e motivo de
+  compra (a pessoa já faz aquilo, tem dificuldade, hoje procura conteúdo solto) e a urgência de uma data sazonal.
 
 Nada aqui busca ofertas na internet, publica anúncio ou gasta dinheiro. Os números de corte (10 mil visualizações,
 7 dias, 5 anúncios, CPM de R$ 30) vêm do curso e são heurísticas, não regras de mercado nem prova de venda.
 """
 import re
 import unicodedata
+from datetime import date
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from sqlalchemy.orm import Session
@@ -460,10 +465,142 @@ Criar a campanha, definir orçamento e publicar anúncios exigem aprovação do 
             "files": [_write(task, "plano-criativos-campanha.md", md)]}
 
 
+# ---------------------------------------------------------------------------------- route_scout
+SATURATED_AT = 5  # heurística nossa: 5+ ofertas parecidas achadas na mineração = nicho disputado
+SCOUT_CRITERIA = ("necessidade_reconhecida", "sinais_de_procura", "publico_alcancavel", "diferenca_util")
+# Diferenciais que o curso diz que não diferenciam (trocar capa, nome, "premium", mais bônus). Lista nossa.
+SHALLOW_DIFFERENTIALS = ("capa", "nome", "premium", "bonus", "bônus", "mais barato", "preco menor", "preço menor",
+                         "cor", "layout", "design")
+AUDIENCE_SIZES = ("pequeno", "medio", "grande")
+
+
+def saturation_check(db: Session, task: Task) -> dict:
+    """Route Scout: diz se a ideia é "mais do mesmo" ou rota alternativa (Módulo 1, Aula 4)."""
+    i = _input(task)
+    niche = _text(i.get("niche"))
+    if not niche:
+        raise ToolError("Informe input.niche")
+    own = i.get("own_offer")
+    if not isinstance(own, dict) or not _text(own.get("promise")) or not _text(own.get("format")):
+        raise ToolError("Informe input.own_offer com promise, format e differential")
+    differential = _text(own.get("differential"))
+    competitors = i.get("competitors", [])
+    if not isinstance(competitors, list):
+        raise ToolError("input.competitors deve ser lista de {name, promise, format, source?}")
+    for c in competitors:
+        if not isinstance(c, dict) or not _text(c.get("name")):
+            raise ToolError("Cada concorrente precisa de name")
+    criteria = i.get("criteria")
+    if not isinstance(criteria, dict) or any(not isinstance(criteria.get(k), bool) for k in SCOUT_CRITERIA):
+        raise ToolError(f"Informe input.criteria com true/false para {', '.join(SCOUT_CRITERIA)}")
+    size = _text(i.get("audience_size")) or None
+    if size is not None and size not in AUDIENCE_SIZES:
+        raise ToolError(f"audience_size deve ser um de {', '.join(AUDIENCE_SIZES)}")
+
+    count = len(competitors)
+    level = "sem_concorrencia" if count == 0 else "saturado" if count >= SATURATED_AT else "moderado"
+    same = [_text(c["name"]) for c in competitors
+            if _norm(c.get("promise")) == _norm(own["promise"]) and _norm(c.get("format")) == _norm(own["format"])]
+    shallow = bool(differential) and any(re.search(rf"\b{re.escape(_norm(w))}\b", _norm(differential))
+                                         for w in SHALLOW_DIFFERENTIALS)
+    failed = [k for k in SCOUT_CRITERIA if not criteria[k]]
+
+    issues = []
+    if same:
+        issues.append(f"Mesma promessa e mesmo formato de: {', '.join(same)}")
+    if not differential:
+        issues.append("Sem diferencial descrito: o cliente tem menos motivo para escolher você")
+    elif shallow:
+        issues.append("Diferencial superficial (capa, nome, bônus, preço ou visual não diferenciam)")
+    if level == "saturado" and not (differential and not shallow):
+        issues.append(f"{count} ofertas parecidas e nenhuma diferença útil: é seguir a manada")
+    if failed:
+        issues.append(f"Critérios não atendidos: {', '.join(failed)}")
+
+    if same or (level == "saturado" and (not differential or shallow)):
+        verdict = "mais_do_mesmo"
+    elif not issues:
+        verdict = "rota_alternativa"
+    else:
+        verdict = "revisar"
+    notes = ["Conta só as ofertas que você informou; nada foi buscado na internet."]
+    if level == "sem_concorrencia":
+        notes.append("Não achar concorrente não comprova oportunidade: confira se existe procura (ex.: YouTube).")
+    if size == "pequeno":
+        notes.append("Público pequeno: pode vender, mas tende a não escalar (exemplo do curso: exercícios para surf).")
+    notes.append(f"O corte de {SATURATED_AT} ofertas para 'saturado' é heurística nossa; os critérios são atestados.")
+    return {"result": {"niche": niche, "verdict": verdict, "saturation": level, "competitors_count": count,
+                       "same_as": same, "shallow_differential": shallow, "failed_criteria": failed,
+                       "issues": issues, "audience_size": size},
+            "notes": notes, "files": []}
+
+
+# ------------------------------------------------------------------------------- need_validator
+VAGUE_WORDS = ("segredo", "secreto", "descubra", "misterio", "mistério", "milagre", "destrave")  # lista nossa
+SEASON_MIN_DAYS = 14  # heurística nossa: tempo mínimo para produzir, montar a página e anunciar antes da data
+
+
+def real_need_check(db: Session, task: Task) -> dict:
+    """Need Validator: confere se a concepção tem necessidade real e motivo de compra (Módulo 1, Aula 5)."""
+    i = _input(task)
+    concept = _concept(i.get("concept"), "input.concept")
+    ev = i.get("evidence")
+    if not isinstance(ev, dict):
+        raise ToolError("Informe input.evidence com already_does, difficulty, current_alternative e demand_source")
+    already = ev.get("already_does")
+    if not isinstance(already, bool):
+        raise ToolError("evidence.already_does deve ser true ou false (a pessoa já estuda ou faz isso hoje?)")
+    views = _opt_int(ev.get("demand_views"), "evidence.demand_views")
+    season = None
+    if ev.get("seasonal_date") is not None:
+        try:
+            season = date.fromisoformat(str(ev["seasonal_date"]))
+        except ValueError:
+            raise ToolError("evidence.seasonal_date no formato AAAA-MM-DD") from None
+    try:  # input.today só existe para teste e simulação; o padrão é a data de hoje
+        today = date.fromisoformat(str(i["today"])) if i.get("today") else date.today()
+    except ValueError:
+        raise ToolError("input.today no formato AAAA-MM-DD") from None
+
+    missing = _missing(concept)
+    issues = [f"Concepção incompleta: faltam {', '.join(missing)}"] if missing else []
+    if not already:
+        issues.append("A pessoa ainda não faz nem estuda isso: falta o momento de uso")
+    for key, msg in (("difficulty", "Sem dificuldade concreta descrita"),
+                     ("current_alternative", "Sem a alternativa de hoje (onde ela procura): não dá para dizer que "
+                                             "tempo o material poupa"),
+                     ("demand_source", "Sem evidência de procura (ex.: busca no YouTube ou no Google)")):
+        if not _text(ev.get(key)):
+            issues.append(msg)
+    text = _norm(" ".join([concept["resultado_final"], concept["mecanismo"], concept["formato"]]))
+    vague = [w for w in VAGUE_WORDS if re.search(rf"\b{re.escape(_norm(w))}\b", text)]
+    if vague:
+        issues.append(f"Promessa vaga ou de mistério: {', '.join(dict.fromkeys(_norm(w) for w in vague))}")
+
+    days_left = None
+    if season is not None:
+        days_left = (season - today).days
+        if days_left < 0:
+            issues.append("A data sazonal já passou")
+        elif days_left < SEASON_MIN_DAYS:
+            issues.append(f"Faltam {days_left} dias para a data: pouco tempo para produzir e anunciar")
+
+    blocking = (missing or not already or vague or not _text(ev.get("difficulty")))
+    verdict = "sem_base" if blocking else ("necessidade_real" if not issues else "fraca")
+    return {"result": {"verdict": verdict, "issues": issues, "demand_views": views,
+                       "demand_source": _text(ev.get("demand_source")), "days_until_season": days_left},
+            "notes": ["Baseado nas evidências que você informou; nada foi pesquisado na internet.",
+                      "Visualizações de vídeos sobre o tema mostram interesse, não provam que alguém compraria.",
+                      f"O prazo mínimo de {SEASON_MIN_DAYS} dias antes da data sazonal é heurística nossa."],
+            "files": []}
+
+
 LOW_TICKET_TOOLS = {
     ("concept_analyst", "offer_triage"): offer_triage,
     ("concept_analyst", "offer_election"): offer_election,
     ("adjacency_modeler", "adjacency_check"): adjacency_check,
     ("offer_builder", "launch_kit"): launch_kit,
     ("campaign_planner", "campaign_plan"): campaign_plan,
+    ("route_scout", "saturation_check"): saturation_check,
+    ("need_validator", "real_need_check"): real_need_check,
 }

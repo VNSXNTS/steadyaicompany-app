@@ -1,6 +1,6 @@
 # Steady AI Company
 
-Painel + backend que coordenam uma equipe de 17 agentes de IA (CEO + especialistas, incluindo 4 do método low ticket, ver `docs/LOW-TICKET.md`) para criar e vender produtos digitais, **com você aprovando toda ação de risco**. Estado real do projeto em `PROJECT_STATUS.md`.
+Painel + backend que coordenam uma equipe de 19 agentes de IA (CEO + especialistas, incluindo 6 do método low ticket, ver `docs/LOW-TICKET.md`) para criar e vender produtos digitais, **com você aprovando toda ação de risco**. Estado real do projeto em `PROJECT_STATUS.md`.
 
 ## Rodar em desenvolvimento
 Requisitos: Python 3.12+, Node 22+.

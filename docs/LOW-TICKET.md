@@ -1,6 +1,6 @@
-# Agentes do método low ticket (Fase 20)
+# Agentes do método low ticket (Fases 20 e 20b)
 
-Quatro agentes seguem o método do curso "A Rota do Low Ticket". Todos trabalham **por regras, sem IA, rede nem
+Seis agentes seguem o método do curso "A Rota do Low Ticket". Todos trabalham **por regras, sem IA, rede nem
 custo**: só usam o que você informa na tarefa. Nada é buscado na internet, publicado ou pago por eles.
 
 Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.tool`.
@@ -12,10 +12,13 @@ Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.
 | Adjacency Modeler | `adjacency_check` | Confere se a nova concepção é adjacente à de referência (nem cópia, nem distante) e se o meio bate com o que mudou | não |
 | Offer Builder | `launch_kit` | Kit de lançamento: prompts de produto, copy e mockups + checklist de checkout | `kit-lancamento.md` |
 | Campaign Planner | `campaign_plan` | 3 criativos (dor, desejo, resultado), links com UTM e checklist de Meta + UTMify | `plano-criativos-campanha.md` |
+| Route Scout | `saturation_check` | Diz se a ideia é "mais do mesmo" ou rota alternativa, pelas ofertas parecidas que você achou e pelos critérios de escolha (Aula 4) | não |
+| Need Validator | `real_need_check` | Confere necessidade real e motivo de compra e se a data sazonal dá tempo (Aula 5) | não |
 
 ## Ordem de uso
 
-1. Minere ofertas (fora do sistema, ou com a skill `/escala`).
+1. Minere ofertas (fora do sistema, ou com a skill `/escala`). Para uma ideia sua, passe antes em
+   `saturation_check` e `real_need_check`.
 2. `offer_triage` para cada candidata (até 5).
 3. `offer_election` com os ids das triagens; depois de decidir, rode de novo com `chosen_task_id` e `justification`.
 4. Escreva a nova concepção e passe em `adjacency_check` até ficar `aprovada`.
@@ -59,6 +62,20 @@ Concepção (usada por todas): objeto com `nicho`, `subnicho`, `persona`, `dor`,
  "landing_url": "https://...", "hooks": {"dor": "...", "desejo": "...", "resultado": "..."}}
 ```
 
+```json
+{"tool": "saturation_check", "niche": "Cabelo", "audience_size": "medio",
+ "own_offer": {"promise": "...", "format": "...", "differential": "..."},
+ "competitors": [{"name": "...", "promise": "...", "format": "...", "source": "link"}],
+ "criteria": {"necessidade_reconhecida": true, "sinais_de_procura": true, "publico_alcancavel": true,
+              "diferenca_util": true}}
+```
+
+```json
+{"tool": "real_need_check", "concept": {"...": "..."},
+ "evidence": {"already_does": true, "difficulty": "...", "current_alternative": "vídeos soltos no YouTube",
+              "demand_source": "busca no YouTube", "demand_views": 3200000, "seasonal_date": "2027-10-12"}}
+```
+
 ## Regras de decisão
 
 **Triagem**
@@ -80,6 +97,15 @@ proíbe em outros (por exemplo, `comunicacao` não pode mudar mecanismo nem form
 
 **Plano de campanha:** 3 ganchos diferentes; link com `https://`; ganchos conferidos contra uma lista nossa de
 frases de promessa garantida ou mistério (palavra inteira).
+
+**Rota alternativa:** 5 ou mais ofertas parecidas = saturado (heurística nossa). Mesma promessa e mesmo formato de
+um concorrente, ou nicho saturado sem diferencial útil (capa, nome, bônus, preço ou visual não contam) →
+`mais_do_mesmo`. Critério não atendido → `revisar`. Sem concorrente não prova oportunidade; público pequeno pode
+não escalar.
+
+**Necessidade real:** a pessoa já precisa fazer ou estudar aquilo, há dificuldade concreta e a concepção está
+completa e sem promessa de mistério (segredo, descubra, milagre…) → senão `sem_base`. Sem a alternativa de hoje,
+sem evidência de procura ou com menos de 14 dias até a data sazonal (heurística nossa) → `fraca`.
 
 ## Limites
 
