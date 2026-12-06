@@ -665,8 +665,10 @@ TOOLS = {
 
 # Fase 20: agentes do método low ticket (concepção, modelagem, produto + página, criativos + campanha).
 from app.services.low_ticket import LOW_TICKET_TOOLS  # noqa: E402
+from app.services.low_ticket_coleta import COLETA_TOOLS  # noqa: E402  (Fase 21: coleta automática)
 
 TOOLS.update(LOW_TICKET_TOOLS)
+TOOLS.update(COLETA_TOOLS)
 
 
 def resolve_artifact(record: dict) -> Path:

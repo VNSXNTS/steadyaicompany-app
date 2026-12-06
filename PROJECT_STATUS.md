@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Steady AI Company (atualizado na Fase 20b, 2026-12-06)
+# PROJECT_STATUS — Steady AI Company (atualizado na Fase 21, 2026-12-06)
 
 Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 
@@ -25,6 +25,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 18 Produção | 🟡 | **Só a parte sem custo, branch `feature/fase-18-producao`.** `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, cabeçalhos de segurança, `docs/PRODUCAO.md`. **Nada foi executado em Docker/Caddy** (sem daemon). Hospedagem, domínio e HTTPS reais ficam com você (custo). |
 | 20 Agentes low ticket | 🟡 | **Branch `feature/fase-20-agentes-low-ticket` (base `fix/fase-19-autenticacao`), em revisão.** 4 agentes novos do método do curso "A Rota do Low Ticket" (17 no total): Concept Analyst (`offer_triage`, `offer_election`), Adjacency Modeler (`adjacency_check`), Offer Builder (`launch_kit`), Campaign Planner (`campaign_plan`). Por regras, sem IA, rede nem custo. Ver `docs/LOW-TICKET.md`. |
 | 20b Rota e necessidade | 🟡 | **Branch `feature/fase-20b-rota-necessidade` (base `feature/fase-20-agentes-low-ticket`), em revisão.** +2 agentes (19 no total): Route Scout (`saturation_check`, Aula 4) e Need Validator (`real_need_check`, Aula 5). Por regras, sem IA, rede nem custo. |
+| 21 Coleta automática | 🟡 | **Branch `feature/fase-21-coleta-automatica` (base `feature/fase-20b-rota-necessidade`), em revisão.** Market Hunter ganhou ferramenta (`ad_library_mining`, Apify com teto de gasto); Concept Analyst lê a página e preenche a concepção com o Ollama (`concept_extraction`); Need Validator mede a procura no YouTube (`youtube_demand`, cota com teto). Migração `0006` (`connector_usage`). **Nada testado contra os serviços reais** (só servidores falsos). Próximo: o CEO rodar a sequência sozinho (Fase 22). |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
 - Backend: `python -m pytest -q` → **56 passed**, 0 falhas, 0 erros (39 existentes + 17 em `test_auth_security.py`).
@@ -157,6 +158,12 @@ Branch `feature/fase-20b-rota-necessidade` (base `feature/fase-20-agentes-low-ti
 - Ajustadas (não removidas): as mesmas 5 contagens (19 agentes, 21 ferramentas).
 - Os cortes (5 ofertas = saturado, 14 dias antes da data) e as listas de palavras são heurísticas nossas. Uma palavra foi tirada da lista de promessa vaga durante os testes ("energia" marcava tema técnico legítimo).
 - **Não verificado:** PostgreSQL, painel, Windows nesta rodada.
+
+## Fase 21 — Coleta automática (2026-12-06)
+Branch `feature/fase-21-coleta-automatica` (base `feature/fase-20b-rota-necessidade`). Backend SQLite **550 passed, 3 skipped** (525 + 24 em `test_fase21_coleta.py` + 1 em `test_migrations.py`); **PostgreSQL 16 real 553 passed, 0 skipped**.
+- Mutação: 19 quebras (teto diário do YouTube, contagem do dia, chave na URL, Apify sem orçamento, pior caso fora da conta, reserva zerada, token no erro, rede interna aceita, http aceito, página sem limite, script lido como texto, sem `maxTotalChargeUsd`, marca grande aceita, data mais antiga da página, característica "sim" virando true, extração aceitando provedor que não é Ollama, `views_unavailable` perdido, corte de visualizações aplicado sem dado, visualização junto com indisponível) → 19 pegas. Na 1ª rodada 3 sobreviveram e ganharam teste próprio. Arquivos restaurados com `cmp`.
+- Ajustados (não removidos): contagem de ferramentas (24), versão esperada da migração (`0006`) em `test_migrations.py` e `test_backup.py`, tabela nova na lista de tabelas.
+- **Não verificado:** YouTube, Apify e Ollama reais (sem rede nesta sessão; só servidores falsos); qualidade da extração do `qwen2.5:1.5b` em páginas reais; formato real do dataset do Actor do Apify (campos usados: `pageId`, `pageName`, `pageLikeCount`, `startDate`, `linkUrl`, `title`, `bodyText`, `adLibraryUrl`, os mesmos da skill `/escala`); custo real de cada execução do Apify (o sistema guarda o pior caso reservado, não o valor cobrado); painel (as ferramentas aparecem pela lista; não há tela de uso dos conectores); Windows.
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

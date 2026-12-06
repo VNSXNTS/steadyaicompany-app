@@ -15,6 +15,46 @@ Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.
 | Route Scout | `saturation_check` | Diz se a ideia é "mais do mesmo" ou rota alternativa, pelas ofertas parecidas que você achou e pelos critérios de escolha (Aula 4) | não |
 | Need Validator | `real_need_check` | Confere necessidade real e motivo de compra e se a data sazonal dá tempo (Aula 5) | não |
 
+## Coleta automática (Fase 21)
+
+Três ferramentas buscam os dados sozinhas, cada uma com a sua chave no `.env` (sem chave, ficam desligadas e dizem
+o que falta). Nenhuma chave aparece em log, banco ou saída de tarefa.
+
+| Agente | Ferramenta | Fonte | Custo e limite |
+|---|---|---|---|
+| Market Hunter | `ad_library_mining` | Biblioteca de Anúncios pelo Apify | Gasta crédito do Apify. Bloqueado com `APIFY_MONTHLY_BUDGET_USD=0`; cada execução tem teto `APIFY_MAX_RUN_USD` (padrão US$ 0,10), reservado antes de rodar |
+| Concept Analyst | `concept_extraction` | Lê a página de vendas (https público) e pede ao Ollama local os 9 elementos e as 10 características | Grátis. Só Ollama: com `LLM_PROVIDER` diferente de `ollama` (e sem `LLM_FALLBACK_PROVIDER=ollama`) a ferramenta recusa |
+| Need Validator | `youtube_demand` | YouTube Data API v3: soma as visualizações dos vídeos da busca | Grátis dentro da cota do Google (10.000/dia). Cada busca gasta 101 unidades; o sistema para em `YOUTUBE_DAILY_UNITS` (padrão 1.000) |
+
+### Como ligar
+
+1. **YouTube:** no Google Cloud, crie um projeto, ative a "YouTube Data API v3" e crie uma chave de API. Cole em
+   `YOUTUBE_API_KEY` no `.env`.
+2. **Apify:** na sua conta Apify, copie o token de API para `APIFY_TOKEN`. Defina `APIFY_MONTHLY_BUDGET_USD` com no
+   máximo o crédito mensal gratuito do seu plano (confira o valor na sua conta; o sistema não assume nenhum).
+3. **Ollama:** `LLM_PROVIDER=ollama` e `OLLAMA_MODEL=qwen2.5:1.5b` (cabe em 4 GB). Modelo pequeno erra mais:
+   confira a concepção que ele preencher.
+
+Nunca cole as chaves no chat, em issue ou em commit. Se colar sem querer, revogue e gere outra.
+
+### Fluxo com coleta
+
+```json
+{"tool": "ad_library_mining", "terms": ["pdf pronto", "guia visual"], "country": "BR", "top": 5}
+```
+Cada candidata volta com `offer` (nome, links e sinais, com `views_unavailable: true`, porque a Biblioteca não mostra
+visualizações de anúncios comerciais no Brasil). Passe o `page_url` e os `signals` dela para:
+
+```json
+{"tool": "concept_extraction", "page_url": "https://...", "offer_name": "...", "signals": {"...": "..."}}
+```
+O `result.offer` dessa tarefa vai direto em `offer_triage` (confira `page_active` e a concepção antes).
+
+```json
+{"tool": "youtube_demand", "query": "anatomia cabeça e pescoço", "region": "BR"}
+```
+O `result.evidence` vai em `real_need_check`.
+
 ## Ordem de uso
 
 1. Minere ofertas (fora do sistema, ou com a skill `/escala`). Para uma ideia sua, passe antes em

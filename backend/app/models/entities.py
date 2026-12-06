@@ -215,6 +215,20 @@ class WebhookReceipt(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ConnectorUsage(Base):
+    """Cada chamada a um conector externo (Fase 21): Apify em micro-USD, YouTube em unidades de cota."""
+
+    __tablename__ = "connector_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
+    connector: Mapped[str] = mapped_column(String(30), index=True)
+    units: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micro_usd: Mapped[int] = mapped_column(Integer, default=0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 

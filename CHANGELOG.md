@@ -1,5 +1,11 @@
 # Changelog
 
+## [Fase 21 – coleta automática]
+- `app/services/connectors.py`: YouTube Data API (chave no cabeçalho, teto diário de unidades reservado antes da chamada), Apify (bloqueado com orçamento 0; pior caso por execução reservado antes; token só no cabeçalho) e leitura de página (só https público, sem rede interna, até 2 MB, texto sem scripts).
+- Ferramentas novas: `market_hunter / ad_library_mining`, `concept_analyst / concept_extraction` (Ollama local), `need_validator / youtube_demand`. `offer_triage` aceita `signals.views_unavailable`.
+- Migração `0006`: tabela `connector_usage`. Novas variáveis no `.env.example` (todas vazias ou com teto seguro).
+- Testes: +25. `docs/LOW-TICKET.md` com o passo a passo para ligar cada chave.
+
 ## [Fase 20b – rota alternativa e necessidade real]
 - +2 agentes (19 no total), por regras: **Route Scout** (`saturation_check`: mais do mesmo × rota alternativa, a partir das ofertas parecidas informadas e dos critérios de escolha) e **Need Validator** (`real_need_check`: necessidade real, motivo de compra, promessa vaga e prazo até a data sazonal).
 - `docs/LOW-TICKET.md` atualizado. Testes: +17 (`test_fase20b_rota_necessidade.py`); 5 contagens ajustadas.

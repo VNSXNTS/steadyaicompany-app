@@ -142,18 +142,26 @@ def offer_triage(db: Session, task: Task) -> dict:
     page_active = sig.get("page_active")
     if page_active is not None and not isinstance(page_active, bool):
         raise ToolError("signals.page_active deve ser true, false ou ausente")
+    # A Biblioteca de Anúncios não mostra visualizações de anúncios comerciais no Brasil: quem coleta pelo Apify marca
+    # views_unavailable=true e o corte de visualizações deixa de valer (os outros três sinais continuam valendo).
+    views_unavailable = sig.get("views_unavailable", False)
+    if not isinstance(views_unavailable, bool):
+        raise ToolError("signals.views_unavailable deve ser true ou false")
+    if views_unavailable and views is not None:
+        raise ToolError("signals.views_unavailable=true não combina com signals.views informado")
 
     checklist = {
         "concepcao_clara": not missing,
         "dez_caracteristicas": not chars_missing,
-        f"visualizacoes_{MIN_VIEWS}+": views is not None and views >= MIN_VIEWS,
+        f"visualizacoes_{MIN_VIEWS}+": views_unavailable or (views is not None and views >= MIN_VIEWS),
         f"{MIN_DAYS_ACTIVE}+_dias_no_ar": days is not None and days >= MIN_DAYS_ACTIVE,
         f"{MIN_ADS}+_anuncios": ads is not None and ads >= MIN_ADS,
         "pagina_ativa": page_active is True,
     }
     signals_pass = all(v for k, v in checklist.items() if k not in ("concepcao_clara", "dez_caracteristicas"))
-    unknown = [n for n, v in (("views", views), ("days_active", days), ("ads_count", ads),
-                              ("page_active", page_active)) if v is None]
+    unknown = [n for n, v in (("views", None if views_unavailable else views), ("days_active", days),
+                              ("ads_count", ads), ("page_active", page_active)) if v is None
+               and not (n == "views" and views_unavailable)]
     weak = (views is not None and days is not None and ads is not None
             and days >= MIN_DAYS_ACTIVE and views <= WEAK_VIEWS and ads <= WEAK_ADS)
 
@@ -193,7 +201,9 @@ def offer_triage(db: Session, task: Task) -> dict:
                       f"Estimativa = visualizações ÷ 1.000 × R$ {CPM_REFERENCE_CENTS // 100} (CPM de referência do "
                       "curso): serve para comparar candidatas, não prova gasto, venda nem lucro.",
                       "Os cortes (10 mil visualizações, 7 dias, 5 anúncios) são heurísticas do curso. As 10 "
-                      "características são atestadas por quem preencheu a tarefa."],
+                      "características são atestadas por quem preencheu a tarefa."]
+                     + (["Visualizações indisponíveis na fonte: o corte de visualizações não foi aplicado."]
+                        if views_unavailable else []),
             "files": []}
 
 

@@ -34,6 +34,13 @@ class Settings:
     telegram_bot_token: str  # vazio = Telegram desligado
     telegram_allowed_user_ids: tuple[int, ...]  # vazio = o bot ignora todo mundo (falha fechada)
     telegram_api_base: str
+    # Conectores de coleta (Fase 21). Vazio = conector desligado.
+    youtube_api_key: str
+    youtube_daily_units: int  # teto diário de unidades da cota do YouTube (a cota gratuita do Google é 10.000)
+    apify_token: str
+    apify_actor: str
+    apify_monthly_budget_usd: float  # 0 = Apify bloqueado. Para ficar no plano gratuito, use no máximo o crédito dele
+    apify_max_run_usd: float  # teto de custo de UMA execução (maxTotalChargeUsd)
     app_env: str  # development (padrão) | production: em produção /docs, /redoc e /openapi.json ficam desligados
     log_level: str
     frontend_dist: str
@@ -88,6 +95,12 @@ def get_settings() -> Settings:
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_allowed_user_ids=_ids("TELEGRAM_ALLOWED_USER_IDS"),
         telegram_api_base=os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/"),
+        youtube_api_key=os.getenv("YOUTUBE_API_KEY", "").strip(),
+        youtube_daily_units=_num("YOUTUBE_DAILY_UNITS", "1000", int),
+        apify_token=os.getenv("APIFY_TOKEN", "").strip(),
+        apify_actor=os.getenv("APIFY_ACTOR", "").strip() or "automation-lab~facebook-ads-library",
+        apify_monthly_budget_usd=_num("APIFY_MONTHLY_BUDGET_USD", "0"),
+        apify_max_run_usd=_num("APIFY_MAX_RUN_USD", "0.10"),
         app_env=os.getenv("APP_ENV", "development").strip().lower() or "development",
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         frontend_dist=os.getenv("FRONTEND_DIST", str(default_dist)),

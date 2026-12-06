@@ -25,7 +25,7 @@ def build_xlsx_task(db):
 # ---- listas ----
 def test_agent_tools_lists_every_registered_tool_with_summary(client):
     d = client.get("/agent-tools").json()
-    assert len(d) == len(agent_tools.TOOLS) == 21
+    assert len(d) == len(agent_tools.TOOLS) == 24
     assert {"agent_key": "product_creator", "tool": "steady_payoff_xlsx"}.items() <= next(
         x for x in d if x["tool"] == "steady_payoff_xlsx").items()
     assert all(x["summary"] for x in d)
