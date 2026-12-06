@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 20 – agentes do método low ticket]
+- 4 agentes novos (17 no total), por regras, sem IA, rede nem custo: **Concept Analyst** (`offer_triage`: 9 elementos, 10 características, sinais e CPM de referência → MANTER/INVESTIGAR/DESCARTAR; `offer_election`: compara 2 a 5 triagens e registra escolha + justificativa), **Adjacency Modeler** (`adjacency_check`: cópia, adjacente ou "passou do ponto", e meio coerente), **Offer Builder** (`launch_kit`: kit em Markdown com prompts de produto, copy e mockups e checklist de checkout; garantia mínima de 7 dias) e **Campaign Planner** (`campaign_plan`: 3 criativos dor/desejo/resultado, links com UTM, checklist Meta + UTMify, ganchos conferidos contra frases de risco).
+- `app/services/tool_base.py` com as peças comuns das ferramentas; `agent_tools` continua exportando `ToolError` e `artifacts_dir`.
+- Novo `docs/LOW-TICKET.md`. Testes: +28 (`test_fase20_low_ticket.py`); 5 contagens ajustadas (17 agentes, 19 ferramentas).
+
 ## [Fase 19 – autenticação fechada]
 - **argon2id** (`argon2-cffi`, MIT) no lugar do PBKDF2. Hash antigo continua sendo lido e é convertido no primeiro login certo (auditoria `auth.password_rehashed`); argon2 com parâmetros mais fracos que os atuais também é refeito. O hash usado para e-mails inexistentes agora é argon2 (mesmo tempo de resposta).
 - **Bloqueio por conta:** 10 falhas na mesma conta em 15 min (de qualquer IP) bloqueiam a conta por 15 min, inclusive com a senha certa. E-mails inexistentes contam igual, para não revelar contas. O bloqueio por IP (5 falhas) continua. Sem migração: usa a tabela `login_attempts` com chave `sha256("user:" + email)`.

@@ -132,7 +132,7 @@ def test_series_is_zero_without_data_and_counts_real_data(client):
 def test_agents_stats(client):
     client.post("/tasks", json={"agent_key": "cfo", "description": "relatório mensal"})
     stats = {r["agent_key"]: r for r in client.get("/agents-stats").json()}
-    assert len(stats) == 13 and stats["cfo"]["pending"] == 1 and stats["ceo"]["pending"] == 0
+    assert len(stats) == 17 and stats["cfo"]["pending"] == 1 and stats["ceo"]["pending"] == 0
 
 
 def test_request_logging_has_no_secrets(client, caplog):

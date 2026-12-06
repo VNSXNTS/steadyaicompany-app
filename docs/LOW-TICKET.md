@@ -1,0 +1,91 @@
+# Agentes do método low ticket (Fase 20)
+
+Quatro agentes seguem o método do curso "A Rota do Low Ticket". Todos trabalham **por regras, sem IA, rede nem
+custo**: só usam o que você informa na tarefa. Nada é buscado na internet, publicado ou pago por eles.
+
+Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.tool`.
+
+| Agente | Ferramenta | O que faz | Gera arquivo |
+|---|---|---|---|
+| Concept Analyst | `offer_triage` | Triagem de uma oferta minerada: 9 elementos, 10 características, sinais e CPM de referência → MANTER, INVESTIGAR ou DESCARTAR | não |
+| Concept Analyst | `offer_election` | Compara de 2 a 5 triagens e indica uma; registra a sua escolha e a justificativa | não |
+| Adjacency Modeler | `adjacency_check` | Confere se a nova concepção é adjacente à de referência (nem cópia, nem distante) e se o meio bate com o que mudou | não |
+| Offer Builder | `launch_kit` | Kit de lançamento: prompts de produto, copy e mockups + checklist de checkout | `kit-lancamento.md` |
+| Campaign Planner | `campaign_plan` | 3 criativos (dor, desejo, resultado), links com UTM e checklist de Meta + UTMify | `plano-criativos-campanha.md` |
+
+## Ordem de uso
+
+1. Minere ofertas (fora do sistema, ou com a skill `/escala`).
+2. `offer_triage` para cada candidata (até 5).
+3. `offer_election` com os ids das triagens; depois de decidir, rode de novo com `chosen_task_id` e `justification`.
+4. Escreva a nova concepção e passe em `adjacency_check` até ficar `aprovada`.
+5. `launch_kit` com a concepção aprovada, nome, preço e 4 bônus.
+6. Escreva os 3 ganchos e rode `campaign_plan`.
+
+## Entradas
+
+Concepção (usada por todas): objeto com `nicho`, `subnicho`, `persona`, `dor`, `desejo`, `pensamento_interno`,
+`resultado_final`, `mecanismo`, `formato`.
+
+```json
+{"tool": "offer_triage", "offer": {
+  "name": "Multímetro na Prática", "ad_url": "", "page_url": "",
+  "concept": {"nicho": "...", "subnicho": "...", "persona": "...", "dor": "...", "desejo": "...",
+              "pensamento_interno": "...", "resultado_final": "...", "mecanismo": "...", "formato": "..."},
+  "characteristics": {"especifico": true, "melhoria": true, "tangivel": true, "organizado": true, "visual": true,
+                      "pratico": true, "rapido_de_consumir": true, "facil_de_entender": true,
+                      "ferramental": true, "economiza_tempo": true},
+  "signals": {"views": 172000, "days_active": 9, "ads_count": 12, "page_active": true}}}
+```
+
+```json
+{"tool": "offer_election", "triage_task_ids": [11, 12, 13], "chosen_task_id": 12,
+ "justification": "Concepção clara e mais tração"}
+```
+
+```json
+{"tool": "adjacency_check", "means": "especificacao",
+ "reference_concept": {"...": "..."}, "new_concept": {"...": "..."}}
+```
+`means`: `comunicacao`, `formato`, `mecanismo`, `nicho` ou `especificacao`.
+
+```json
+{"tool": "launch_kit", "concept": {"...": "..."}, "product_name": "...", "price_cents": 2790,
+ "currency": "BRL", "bonuses": ["...", "...", "...", "..."], "guarantee_days": 15}
+```
+
+```json
+{"tool": "campaign_plan", "concept": {"...": "..."}, "product_name": "...",
+ "landing_url": "https://...", "hooks": {"dor": "...", "desejo": "...", "resultado": "..."}}
+```
+
+## Regras de decisão
+
+**Triagem**
+- DESCARTAR: 3 ou mais elementos da concepção vazios, 4 ou mais características faltando, página inativa, ou tração
+  fraca (7+ dias no ar com até 1.000 visualizações e 1 anúncio, o exemplo do curso).
+- MANTER: concepção completa, as 10 características e os 4 sinais no corte (10 mil+ visualizações, 7+ dias,
+  5+ anúncios, página ativa). Sinal não informado conta como não atingido.
+- INVESTIGAR: o resto.
+- Estimativa = visualizações ÷ 1.000 × R$ 30. Serve só para comparar candidatas.
+
+**Eleição:** ordena por veredito, depois características, concepção completa, sinais e, só no desempate,
+visualizações. Ofertas descartadas não podem ser escolhidas. Sem justificativa, a escolha é recusada.
+
+**Adjacência:** compara os textos (sem diferença de maiúsculas, acentos e espaços). Nada mudou → `copia`.
+Nicho, persona, dor e mecanismo mudaram juntos → `passou_do_ponto`. Cada meio exige mudança em certos elementos e
+proíbe em outros (por exemplo, `comunicacao` não pode mudar mecanismo nem formato).
+
+**Kit de lançamento:** exatamente 4 bônus diferentes; garantia de pelo menos 7 dias (CDC, art. 49).
+
+**Plano de campanha:** 3 ganchos diferentes; link com `https://`; ganchos conferidos contra uma lista nossa de
+frases de promessa garantida ou mistério (palavra inteira).
+
+## Limites
+
+- Os cortes de tração e o CPM de R$ 30 são heurísticas do curso, não regras de mercado nem prova de venda.
+- As 10 características são atestadas por quem preenche a tarefa.
+- A comparação da adjacência é por texto: sinônimos contam como mudança.
+- Os kits são texto para você colar no assistente de IA e nas plataformas. Material, copy, mockups e anúncios
+  gerados a partir deles precisam de revisão humana.
+- Publicar página, ativar checkout, definir preço, criar campanha e gastar exigem a sua aprovação.

@@ -23,7 +23,7 @@ def test_fail_closed_without_server_key(client, monkeypatch):
 
 
 def test_agents_and_pause(client):
-    assert len(client.get("/agents").json()) == 13
+    assert len(client.get("/agents").json()) == 17
     r = client.post("/agents/cfo/pause")
     assert r.json()["status"] == "paused"
     assert client.post("/agents/cfo/explodir").status_code == 404
@@ -76,7 +76,7 @@ def test_publish_product_requires_approval(client):
 
 def test_dashboard_empty_is_zero_not_fake(client):
     d = client.get("/dashboard").json()
-    assert d["agents_active"] == 13
+    assert d["agents_active"] == 17
     assert d["gross_revenue_cents"] == 0 and d["profit_cents"] == 0
     assert d["margin_percent"] is None and d["roi_percent"] is None
     assert d["recent_activity"] == []

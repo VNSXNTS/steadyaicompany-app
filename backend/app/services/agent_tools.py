@@ -40,20 +40,9 @@ EXAMPLE_INCOME = [2400.0, 3600.0, 1900.0, 3100.0, 2800.0, 2200.0]
 EXAMPLE_ESSENTIALS = 1800.0
 
 
-class ToolError(Exception):
-    pass
-
-
-def artifacts_dir() -> Path:
-    return Path(os.getenv("ARTIFACTS_DIR", "storage/artifacts")).resolve()
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _file_record(path: Path) -> dict:
-    return {"path": str(path.relative_to(artifacts_dir())), "bytes": path.stat().st_size, "sha256": _sha256(path)}
+from app.services.tool_base import ToolError, artifacts_dir  # noqa: E402  (reexportados: outros módulos usam agent_tools.ToolError)
+from app.services.tool_base import file_record as _file_record  # noqa: E402
+from app.services.tool_base import sha256 as _sha256  # noqa: E402
 
 
 # ----------------------------------------------------------------------------------------- CFO
@@ -672,6 +661,12 @@ TOOLS = {
     ("social_media", "content_calendar"): content_calendar,
     ("product_architect", "product_spec_check"): product_spec_check,
 }
+
+
+# Fase 20: agentes do método low ticket (concepção, modelagem, produto + página, criativos + campanha).
+from app.services.low_ticket import LOW_TICKET_TOOLS  # noqa: E402
+
+TOOLS.update(LOW_TICKET_TOOLS)
 
 
 def resolve_artifact(record: dict) -> Path:

@@ -29,7 +29,7 @@ class FlakyProvider(LLMProvider):
 
 def test_seed_creates_13_agents_none_can_spend(db):
     agents = db.query(Agent).all()
-    assert len(agents) == 13
+    assert len(agents) == 17
     assert {a.key for a in agents} == set(AGENT_KEYS)
     assert not any(a.can_spend for a in agents)
 

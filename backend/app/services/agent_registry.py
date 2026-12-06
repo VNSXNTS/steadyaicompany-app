@@ -1,4 +1,4 @@
-"""Registro dos 13 agentes. Nenhum agente tem permissão de gastar dinheiro."""
+"""Registro dos 17 agentes (13 originais + 4 do método low ticket, Fase 20). Nenhum agente pode gastar dinheiro."""
 from sqlalchemy.orm import Session
 
 from app.models.entities import Agent
@@ -30,6 +30,18 @@ AGENT_DEFS = [
      "Responde dúvidas com documentação aprovada. Não inventa política nem promete reembolso."),
     ("cfo", "CFO & Performance Analyst", "finance",
      "Calcula receita líquida, lucro e margem. Nunca confunde faturamento com lucro."),
+    # Fase 20: método low ticket ("A Rota do Low Ticket"). Ferramentas por regras; não coletam nada da internet.
+    ("concept_analyst", "Concept Analyst", "research",
+     "Desmonta ofertas nos 9 elementos da concepção, confere as 10 características e os sinais de tração e decide "
+     "MANTER, INVESTIGAR ou DESCARTAR. A escolha final da oferta é do proprietário."),
+    ("adjacency_modeler", "Adjacency Modeler", "product",
+     "Confere a modelagem por adjacência: a nova concepção precisa ficar próxima da referência, sem copiar e sem "
+     "passar do ponto."),
+    ("offer_builder", "Offer Builder", "product",
+     "Monta o kit de lançamento: prompts de produto, copy e mockups e o checklist de checkout. Não publica nada."),
+    ("campaign_planner", "Campaign Planner", "growth",
+     "Planeja os 3 criativos (dor, desejo, resultado), os links com UTM e o checklist de Meta e UTMify. Anunciar "
+     "exige aprovação."),
 ]
 
 AGENT_KEYS = [d[0] for d in AGENT_DEFS]

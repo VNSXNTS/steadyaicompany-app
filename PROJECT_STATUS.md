@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Steady AI Company (atualizado na Fase 19, 2026-12-01)
+# PROJECT_STATUS — Steady AI Company (atualizado na Fase 20, 2026-12-06)
 
 Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 
@@ -23,6 +23,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 16 Financeiro e relatórios | 🟡 | **Relatório do período + exportação CSV/PDF prontos e testados (branch `feature/fase-16-relatorios`, em revisão, não mesclada; ver `docs/RELATORIOS.md`).** Continuam sem existir: moeda em vendas/despesas gerais, conversão de moedas, relatório agendado/enviado por e-mail. **Recorte 16a (antecipado, em revisão na branch `feature/fase-16a-experimentos`, empilhada sobre o PR nº 2):** experimentos de validação com CPA, ROI e recomendação por regras, só API. Primeiro teste: EUA/USD (decisão do proprietário). Parâmetros do 1º experimento ainda a definir. **Recorte 16b (branch `feature/fase-16b-validacao`, empilhada sobre o PR nº 3, em revisão):** checklist atestado + 3 ângulos antes de pedir aprovação, evento sazonal, escala só após validar. Order bump, tela e conversão de moedas **não existem**. Ver `docs/EXPERIMENTOS.md`. |
 | 17 Testes completos | 🟡 | **Branch `feature/fase-17-testes` (base `main`), em revisão.** SQLite 434 passed/3 skipped, PostgreSQL 437/0, cobertura de linhas 98%, painel 26. Achou e corrigiu uma brecha da regra nº 3 (grafia da ação de risco). Lista honesta do que não está testado em `docs/TESTES.md`. |
 | 18 Produção | 🟡 | **Só a parte sem custo, branch `feature/fase-18-producao`.** `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup.sh`, cabeçalhos de segurança, `docs/PRODUCAO.md`. **Nada foi executado em Docker/Caddy** (sem daemon). Hospedagem, domínio e HTTPS reais ficam com você (custo). |
+| 20 Agentes low ticket | 🟡 | **Branch `feature/fase-20-agentes-low-ticket` (base `fix/fase-19-autenticacao`), em revisão.** 4 agentes novos do método do curso "A Rota do Low Ticket" (17 no total): Concept Analyst (`offer_triage`, `offer_election`), Adjacency Modeler (`adjacency_check`), Offer Builder (`launch_kit`), Campaign Planner (`campaign_plan`). Por regras, sem IA, rede nem custo. Ver `docs/LOW-TICKET.md`. |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
 - Backend: `python -m pytest -q` → **56 passed**, 0 falhas, 0 erros (39 existentes + 17 em `test_auth_security.py`).
@@ -142,6 +143,12 @@ Branch `fix/fase-19-autenticacao` (base `feature/fase-18-producao`). Resultados 
 - **Não verificado:** Windows do proprietário; Firefox/Safari/celular; atrás do Caddy/HTTPS (o cookie `Secure` depende de `AUTH_COOKIE_SECURE=true`); `docker compose exec backend python -m app.cli` (sem daemon); custo de memória do argon2id (64 MiB por login) na máquina de 4 GB e na Oracle Free — esperado pequeno, não medido; vários workers disputando o mesmo contador de bloqueio.
 - **Windows do proprietário (2026-12-02, primeira rodada lá):** 5 falhas. 2 de log (diferença pytest 8×9) e 1 do `backup.sh` (bash do WSL) eram dos testes e foram corrigidas e reconferidas com pytest 8.4 e 9.1 aqui; as outras 2 eram o `.env.example` local com uma senha preenchida — os testes estavam certos (o arquivo deve ficar sem valores). Falta repetir a rodada no Windows.
 - **Trade-off aceito:** quem souber o seu e-mail pode trancar a conta por 15 min de cada vez errando a senha 10 vezes. Saída: `python -m app.cli unlock <email>`.
+
+## Fase 20 — Agentes do método low ticket (2026-12-06)
+Branch `feature/fase-20-agentes-low-ticket` (base `fix/fase-19-autenticacao`). Resultados reais: backend SQLite **508 passed, 3 skipped** (480 + 28 em `test_fase20_low_ticket.py`).
+- Mutação: 18 quebras (corte de visualizações e de comparação, CPM, MANTER sem as 10 características, página inativa sem descarte, página desconhecida contando como ativa, ordem do ranking, escolha sem justificativa, escolha descartada, "passou do ponto" desligado, normalização de texto, meio com elemento proibido, garantia abaixo de 7 dias, bônus repetidos, link sem https, frase de risco por pedaço de palavra, ganchos iguais, triagem de outra ferramenta) → 17 pegas. 1 sobreviveu na 1ª rodada (página desconhecida = ativa) e ganhou teste próprio; a outra que sobrevive é equivalente (trocar a ordem MANTER/INVESTIGAR no ranking não muda nada, porque uma oferta MANTER já é a melhor em todos os critérios seguintes). Arquivo restaurado com `cmp`.
+- Ajustados (não removidos): 4 testes que contavam 13 agentes (agora 17) e 1 que contava 14 ferramentas (agora 19). `ToolError`, `artifacts_dir` e o registro de arquivo foram para `app/services/tool_base.py` e continuam exportados por `agent_tools`.
+- **Não verificado:** PostgreSQL nesta rodada; painel (não foi alterado nem reexecutado; as ferramentas aparecem pela lista da API); Windows; os prompts dos kits num assistente de IA de verdade; os números do curso (são heurísticas dele, usadas como estão).
 
 ## Problemas conhecidos
 - Respostas dos agentes com `LLM_PROVIDER=mock` são texto de teste (marcado `[MOCK]`).

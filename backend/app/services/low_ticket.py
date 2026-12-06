@@ -1,0 +1,469 @@
+"""Fase 20: agentes do método low ticket (curso "A Rota do Low Ticket"), por regras, sem IA, rede nem custo.
+
+- concept_analyst / offer_triage: confere os 9 elementos da concepção, as 10 características do low ticket e os
+  sinais de tração informados; estima o investimento pelo CPM de referência; decide MANTER, INVESTIGAR ou DESCARTAR.
+- concept_analyst / offer_election: compara de 2 a 5 triagens já concluídas e indica uma oferta; a escolha final e a
+  justificativa são do proprietário.
+- adjacency_modeler / adjacency_check: compara a concepção de referência com a nova e diz se a modelagem ficou
+  próxima (adjacente), se é cópia ou se passou do ponto, e se o meio declarado bate com o que mudou.
+- offer_builder / launch_kit: gera o kit de lançamento (prompts de produto, copy e mockups + checklist de checkout)
+  em Markdown, preenchido com a concepção modelada.
+- campaign_planner / campaign_plan: gera o esqueleto dos 3 criativos (dor, desejo, resultado), os links com UTM e o
+  checklist de Meta + UTMify; confere os ganchos contra frases de promessa garantida.
+
+Nada aqui busca ofertas na internet, publica anúncio ou gasta dinheiro. Os números de corte (10 mil visualizações,
+7 dias, 5 anúncios, CPM de R$ 30) vêm do curso e são heurísticas, não regras de mercado nem prova de venda.
+"""
+import re
+import unicodedata
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+from sqlalchemy.orm import Session
+
+from app.models.entities import Task, TaskStatus
+from app.services.tool_base import ToolError, artifacts_dir, file_record
+
+# Os 9 elementos da concepção (Módulo 1, Aula 1).
+CONCEPT_ELEMENTS = ("nicho", "subnicho", "persona", "dor", "desejo", "pensamento_interno", "resultado_final",
+                    "mecanismo", "formato")
+# As 10 características obrigatórias de um produto low ticket (Módulo 1, Aula 2).
+CHARACTERISTICS = ("especifico", "melhoria", "tangivel", "organizado", "visual", "pratico", "rapido_de_consumir",
+                   "facil_de_entender", "ferramental", "economiza_tempo")
+# Sinais de tração do checklist do Módulo 2 (heurísticas do curso).
+MIN_VIEWS = 10_000
+MIN_DAYS_ACTIVE = 7
+MIN_ADS = 5
+CPM_REFERENCE_CENTS = 3000  # R$ 30 por mil visualizações: estimativa para comparar candidatas, não gasto real
+# Exemplo de descarte do curso: ~1 mil visualizações em 10 dias com 1 anúncio.
+WEAK_VIEWS, WEAK_ADS = 1_000, 1
+VERDICTS = ("MANTER", "INVESTIGAR", "DESCARTAR")
+MEANS = ("comunicacao", "formato", "mecanismo", "nicho", "especificacao")
+ANGLES = ("dor", "desejo", "resultado")
+MIN_GUARANTEE_DAYS = 7  # direito de arrependimento (CDC, art. 49)
+# Frases de promessa garantida ou mistério que o método não usa. Lista NOSSA, não é revisão jurídica.
+RISKY_PHRASES_PT = ("garantido", "sem esforço", "enquanto você dorme", "enquanto dorme", "segredo", "dinheiro fácil",
+                    "fique rico", "cura", "100% de certeza", "milagre")
+
+
+# ---------------------------------------------------------------------------------------- utilidades
+def _input(task: Task) -> dict:
+    return task.input or {}
+
+
+def _text(v) -> str:
+    return v.strip() if isinstance(v, str) else ""
+
+
+def _norm(v) -> str:
+    """Compara textos sem diferença de maiúsculas, acentos e espaços repetidos."""
+    s = unicodedata.normalize("NFKD", _text(v)).encode("ascii", "ignore").decode().lower()
+    return " ".join(s.split())
+
+
+def _concept(obj, label: str) -> dict:
+    if not isinstance(obj, dict):
+        raise ToolError(f"Informe {label}: objeto com os 9 elementos ({', '.join(CONCEPT_ELEMENTS)})")
+    return {k: _text(obj.get(k)) for k in CONCEPT_ELEMENTS}
+
+
+def _missing(concept: dict) -> list[str]:
+    return [k for k in CONCEPT_ELEMENTS if not concept[k]]
+
+
+def _require_complete(concept: dict, label: str) -> None:
+    missing = _missing(concept)
+    if missing:
+        raise ToolError(f"{label} incompleta: faltam {', '.join(missing)}")
+
+
+def _opt_int(v, name: str):
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise ToolError(f"{name} deve ser inteiro >= 0 (ou ausente, se desconhecido)")
+    return v
+
+
+def _positive_int(v, name: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        raise ToolError(f"Informe {name}: inteiro maior que zero")
+    return v
+
+
+def _slug(s: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", _norm(s)).strip("-")
+    return s or "oferta"
+
+
+def _write(task: Task, name: str, text: str):
+    out = artifacts_dir() / f"task-{task.id}"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / name
+    path.write_text(text, encoding="utf-8")
+    return file_record(path)
+
+
+def _concept_md(c: dict) -> str:
+    labels = {"nicho": "Nicho", "subnicho": "Subnicho", "persona": "Persona", "dor": "Dor", "desejo": "Desejo",
+              "pensamento_interno": "Pensamento interno", "resultado_final": "Resultado final",
+              "mecanismo": "Mecanismo da solução", "formato": "Formato"}
+    return "\n".join(f"- **{labels[k]}:** {c[k]}" for k in CONCEPT_ELEMENTS)
+
+
+# ------------------------------------------------------------------------------- concept_analyst
+def offer_triage(db: Session, task: Task) -> dict:
+    """Concept Analyst: triagem de uma oferta minerada (9 elementos, 10 características, sinais e CPM de referência)."""
+    offer = _input(task).get("offer")
+    if not isinstance(offer, dict) or not _text(offer.get("name")):
+        raise ToolError("Informe input.offer com name, concept, characteristics e signals")
+    concept = _concept(offer.get("concept"), "offer.concept")
+    missing = _missing(concept)
+
+    chars = offer.get("characteristics")
+    if not isinstance(chars, dict):
+        raise ToolError(f"Informe offer.characteristics: true/false para {', '.join(CHARACTERISTICS)}")
+    for k in CHARACTERISTICS:
+        if not isinstance(chars.get(k), bool):
+            raise ToolError(f"offer.characteristics.{k} deve ser true ou false")
+    chars_ok = [k for k in CHARACTERISTICS if chars[k]]
+    chars_missing = [k for k in CHARACTERISTICS if not chars[k]]
+
+    sig = offer.get("signals") or {}
+    if not isinstance(sig, dict):
+        raise ToolError("offer.signals deve ser objeto")
+    views = _opt_int(sig.get("views"), "signals.views")
+    days = _opt_int(sig.get("days_active"), "signals.days_active")
+    ads = _opt_int(sig.get("ads_count"), "signals.ads_count")
+    page_active = sig.get("page_active")
+    if page_active is not None and not isinstance(page_active, bool):
+        raise ToolError("signals.page_active deve ser true, false ou ausente")
+
+    checklist = {
+        "concepcao_clara": not missing,
+        "dez_caracteristicas": not chars_missing,
+        f"visualizacoes_{MIN_VIEWS}+": views is not None and views >= MIN_VIEWS,
+        f"{MIN_DAYS_ACTIVE}+_dias_no_ar": days is not None and days >= MIN_DAYS_ACTIVE,
+        f"{MIN_ADS}+_anuncios": ads is not None and ads >= MIN_ADS,
+        "pagina_ativa": page_active is True,
+    }
+    signals_pass = all(v for k, v in checklist.items() if k not in ("concepcao_clara", "dez_caracteristicas"))
+    unknown = [n for n, v in (("views", views), ("days_active", days), ("ads_count", ads),
+                              ("page_active", page_active)) if v is None]
+    weak = (views is not None and days is not None and ads is not None
+            and days >= MIN_DAYS_ACTIVE and views <= WEAK_VIEWS and ads <= WEAK_ADS)
+
+    estimate = per_day = None
+    if views is not None:
+        estimate = round(views * CPM_REFERENCE_CENTS / 1000)
+        if days:
+            per_day = round(estimate / days)
+
+    reasons = []
+    if missing:
+        reasons.append(f"Concepção com lacunas: {', '.join(missing)}")
+    if chars_missing:
+        reasons.append(f"Faltam características: {', '.join(chars_missing)}")
+    if page_active is False:
+        reasons.append("Página de vendas inativa")
+    if weak:
+        reasons.append(f"Tração fraca: até {WEAK_VIEWS} visualizações e {WEAK_ADS} anúncio após {days} dias")
+    if unknown:
+        reasons.append(f"Sinais não informados: {', '.join(unknown)}")
+
+    if len(missing) >= 3 or len(chars_missing) >= 4 or page_active is False or weak:
+        verdict = "DESCARTAR"
+    elif not missing and not chars_missing and signals_pass:
+        verdict = "MANTER"
+    else:
+        verdict = "INVESTIGAR"
+
+    return {"result": {"name": _text(offer["name"]), "verdict": verdict, "reasons": reasons,
+                       "concept": concept, "missing_elements": missing,
+                       "characteristics_count": len(chars_ok), "missing_characteristics": chars_missing,
+                       "checklist": checklist, "signals": {"views": views, "days_active": days, "ads_count": ads,
+                                                           "page_active": page_active},
+                       "estimated_spend_cents": estimate, "estimated_spend_per_day_cents": per_day,
+                       "ad_url": _text(offer.get("ad_url")), "page_url": _text(offer.get("page_url"))},
+            "notes": ["Baseado só no que foi informado na tarefa; nada foi coletado nem conferido na internet.",
+                      f"Estimativa = visualizações ÷ 1.000 × R$ {CPM_REFERENCE_CENTS // 100} (CPM de referência do "
+                      "curso): serve para comparar candidatas, não prova gasto, venda nem lucro.",
+                      "Os cortes (10 mil visualizações, 7 dias, 5 anúncios) são heurísticas do curso. As 10 "
+                      "características são atestadas por quem preencheu a tarefa."],
+            "files": []}
+
+
+def offer_election(db: Session, task: Task) -> dict:
+    """Concept Analyst: compara de 2 a 5 triagens concluídas e indica uma; a escolha e a justificativa são suas."""
+    i = _input(task)
+    ids = i.get("triage_task_ids")
+    if not isinstance(ids, list) or not 2 <= len(ids) <= 5 or len(set(map(str, ids))) != len(ids):
+        raise ToolError("Informe input.triage_task_ids: de 2 a 5 ids diferentes de tarefas offer_triage concluídas")
+    rows = []
+    for tid in ids:
+        t = db.get(Task, tid) if isinstance(tid, int) and not isinstance(tid, bool) else None
+        if t is None or t.status != TaskStatus.COMPLETED or (t.output or {}).get("tool") != "offer_triage":
+            raise ToolError(f"A tarefa {tid!r} não é uma triagem (offer_triage) concluída")
+        r = t.output["result"]
+        passed = sum(1 for k, v in r["checklist"].items() if v and k not in ("concepcao_clara", "dez_caracteristicas"))
+        rows.append({"task_id": t.id, "name": r["name"], "verdict": r["verdict"],
+                     "characteristics_count": r["characteristics_count"],
+                     "missing_elements": len(r["missing_elements"]), "signals_passed": passed,
+                     "views": r["signals"]["views"]})
+    # Ordem: veredito > características > concepção completa > sinais > visualizações (só desempate).
+    rank = {"MANTER": 0, "INVESTIGAR": 1, "DESCARTAR": 2}
+    ranked = sorted(rows, key=lambda r: (rank[r["verdict"]], -r["characteristics_count"], r["missing_elements"],
+                                         -r["signals_passed"], -(r["views"] or 0)))
+    eligible = [r for r in ranked if r["verdict"] != "DESCARTAR"]
+    suggested = eligible[0] if eligible else None
+    notes = ["A ordem não usa só visualizações: veredito, características e concepção vêm antes (curso, Módulo 2, "
+             "Aula 3). Antes de modelar, pesquise a linguagem do público (YouTube, Google, comentários)."]
+    if not eligible:
+        notes.append("Todas as candidatas foram descartadas: volte à mineração.")
+
+    chosen_id, justification = i.get("chosen_task_id"), _text(i.get("justification"))
+    decision = None
+    if chosen_id is not None:
+        chosen = next((r for r in rows if r["task_id"] == chosen_id), None)
+        if chosen is None:
+            raise ToolError("chosen_task_id precisa ser uma das triage_task_ids")
+        if chosen["verdict"] == "DESCARTAR":
+            raise ToolError("A oferta escolhida foi descartada na triagem; escolha outra")
+        if not justification:
+            raise ToolError("Escreva input.justification: por que esta oferta (uma frase)")
+        decision = {"task_id": chosen["task_id"], "name": chosen["name"], "justification": justification}
+        if suggested and chosen["task_id"] != suggested["task_id"]:
+            notes.append(f"Escolha diferente da indicada ({suggested['name']}); a justificativa fica registrada.")
+    else:
+        notes.append("Nenhuma escolha registrada: informe chosen_task_id e justification para fechar a etapa.")
+    return {"result": {"ranking": ranked, "suggested": suggested, "decision": decision},
+            "notes": notes, "files": []}
+
+
+# ----------------------------------------------------------------------------- adjacency_modeler
+# O que pode mudar em cada meio de modelagem (Módulo 3, Aula 1) e o que precisa ficar igual.
+MEANS_RULES = {
+    "comunicacao": ({"persona", "dor", "desejo", "pensamento_interno", "resultado_final"}, {"mecanismo", "formato"}),
+    "formato": ({"formato"}, {"nicho", "dor"}),
+    "mecanismo": ({"mecanismo"}, {"nicho", "dor"}),
+    "nicho": ({"nicho", "subnicho"}, {"mecanismo"}),
+    "especificacao": ({"subnicho", "persona"}, {"nicho", "mecanismo"}),
+}
+# Público, problema e solução trocados juntos = outra concepção, não modelagem por adjacência.
+TOO_FAR = {"nicho", "persona", "dor", "mecanismo"}
+
+
+def adjacency_check(db: Session, task: Task) -> dict:
+    """Adjacency Modeler: confere se a nova concepção é adjacente à de referência (nem cópia, nem distante)."""
+    i = _input(task)
+    ref = _concept(i.get("reference_concept"), "input.reference_concept")
+    new = _concept(i.get("new_concept"), "input.new_concept")
+    means = _text(i.get("means"))
+    if means not in MEANS:
+        raise ToolError(f"Informe input.means: um de {', '.join(MEANS)}")
+    _require_complete(ref, "A concepção de referência")
+    missing = _missing(new)
+    changed = [k for k in CONCEPT_ELEMENTS if _norm(ref[k]) != _norm(new[k])]
+    kept = [k for k in CONCEPT_ELEMENTS if k not in changed]
+
+    issues = [f"Nova concepção incompleta: faltam {', '.join(missing)}"] if missing else []
+    if not changed:
+        issues.append("Nada mudou: isto é cópia, não modelagem")
+    elif TOO_FAR <= set(changed):
+        issues.append("Passou do ponto: nicho, persona, dor e mecanismo mudaram juntos; já é outra concepção")
+    expect, keep = MEANS_RULES[means]
+    if changed and not expect & set(changed):
+        issues.append(f"O meio '{means}' pede mudança em {', '.join(sorted(expect))}, e nada disso mudou")
+    broken = sorted(keep & set(changed))
+    if broken:
+        issues.append(f"No meio '{means}' estes elementos deveriam ficar iguais e mudaram: {', '.join(broken)}")
+
+    status = "aprovada" if not issues else ("passou_do_ponto" if TOO_FAR <= set(changed) else
+                                            "copia" if not changed else "revisar")
+    return {"result": {"status": status, "means": means, "changed": changed, "kept": kept, "issues": issues,
+                       "distance": len(changed)},
+            "notes": ["A comparação é por texto: palavras diferentes contam como mudança mesmo com o mesmo sentido; "
+                      "confira os elementos marcados.",
+                      "O teste não diz se existe demanda para a nova concepção. Plano B do curso: se não achar um "
+                      "vizinho, torne a concepção mais específica (meio 'especificacao')."],
+            "files": []}
+
+
+# --------------------------------------------------------------------------------- offer_builder
+def launch_kit(db: Session, task: Task) -> dict:
+    """Offer Builder: gera o kit de lançamento (prompts de produto, copy e mockups + checklist de checkout)."""
+    i = _input(task)
+    concept = _concept(i.get("concept"), "input.concept")
+    _require_complete(concept, "A concepção")
+    name = _text(i.get("product_name"))
+    if not name:
+        raise ToolError("Informe input.product_name")
+    price = _positive_int(i.get("price_cents"), "input.price_cents")
+    currency = _text(i.get("currency")) or "BRL"
+    if currency not in ("BRL", "USD"):
+        raise ToolError("currency deve ser BRL ou USD")
+    bonuses = i.get("bonuses")
+    if (not isinstance(bonuses, list) or len(bonuses) != 4 or any(not _text(b) for b in bonuses)
+            or len({_norm(b) for b in bonuses}) != 4):
+        raise ToolError("Informe input.bonuses: exatamente 4 nomes de bônus diferentes")
+    bonuses = [_text(b) for b in bonuses]
+    guarantee = i.get("guarantee_days", MIN_GUARANTEE_DAYS)
+    if isinstance(guarantee, bool) or not isinstance(guarantee, int) or guarantee < MIN_GUARANTEE_DAYS:
+        raise ToolError(f"guarantee_days deve ser inteiro >= {MIN_GUARANTEE_DAYS} (direito de arrependimento)")
+    language = _text(i.get("language")) or "português do Brasil"
+    symbol = "R$" if currency == "BRL" else "US$"
+    price_txt = f"{symbol} {price // 100},{price % 100:02d}" if currency == "BRL" else f"{symbol}{price / 100:.2f}"
+    bonus_list = "\n".join(f"{n}. {b}" for n, b in enumerate(bonuses, 1))
+
+    md = f"""# Kit de lançamento — {name}
+
+Preço: {price_txt} · Garantia: {guarantee} dias · Idioma do material: {language}
+
+## Concepção modelada (cole antes de cada prompt)
+
+{_concept_md(concept)}
+
+Bônus:
+{bonus_list}
+
+## 1. Prompt — criar o produto (novo chat, com a concepção colada acima)
+
+Crie o material "{name}" seguindo exatamente a concepção acima: não mude o produto, a persona, a dor, o mecanismo,
+a promessa nem o formato. Antes de gerar, planeje internamente a sequência de páginas, o conteúdo de cada uma e como
+as informações evoluem. O material deve ser visual, prático e fácil de consultar: tabelas, diagramas, comparações e
+ilustrações no lugar de textos longos. Ordem: CAPA (separada, com o nome "{name}") → Página 1 → Página 2 → …
+Gere cada página como uma imagem com o gerador de imagens (não use código para desenhar as páginas), mantendo a mesma
+identidade visual e numerando o rodapé. No final, monte e entregue o PDF na ordem correta. Escreva em {language}.
+Se a geração parar, continue exatamente da próxima página, com a mesma identidade.
+
+Checklist: nome na capa · capa separada da Página 1 · ordem das páginas · identidade visual · textos legíveis ·
+numeração do rodapé · PDF completo.
+
+## 2. Prompt — copy da página de vendas (novo chat: concepção + copy do seu modelo de página + este prompt)
+
+Use a copy de página que vou colar apenas como modelo de estrutura: mesmos blocos, mesma ordem, nada a mais e nada a
+menos, sem escrever onde o modelo não tem texto. Reescreva todo o conteúdo para "{name}", fiel à concepção acima
+(persona, dores, desejo, mecanismo, promessa e formato), com preço {price_txt}, garantia de {guarantee} dias e estes
+bônus: {", ".join(bonuses)}. Não invente depoimentos, números de alunos ou resultados. Entregue a copy completa,
+pronta para colar.
+
+Depois, na sua página: peça a troca da copy linha por linha, sem resumir nem reescrever, e confira se nenhum texto
+do produto antigo ficou.
+
+## 3. Prompts — mockups (no MESMO chat em que o material foi criado, com 3 imagens de referência anexadas)
+
+Prompt A: crie o mockup principal com a capa real de "{name}" em destaque e 5 páginas internas reais abertas atrás,
+fundo branco. Depois, 4 imagens separadas em formato de caixa, uma para cada bônus, com estes nomes exatos:
+{", ".join(bonuses)}. Por fim, a composição final: produto em destaque e os 4 bônus ao redor. Use as referências só
+como estilo; não invente páginas nem mude o conteúdo.
+
+Prompt B: escolha as páginas mais fortes e reconhecíveis do material. Impressão: capa + 12 páginas. Carrossel da
+página de vendas: 10 páginas. Devolva as duas sequências na numeração do Canva (a capa é a página 1).
+
+## 4. Checklist — checkout (Hotmart, Cakto ou outra)
+
+- [ ] Produto cadastrado: nome, descrição, imagem, preço {price_txt} e PDF
+- [ ] Entrega configurada (área de membros ou download) e testada
+- [ ] Formas de pagamento ativas; um link de checkout por plano, sem misturar planos
+- [ ] Todos os botões da página com o link novo; nenhum link antigo
+- [ ] Página publicada e conferida no computador e no celular
+- [ ] Compra-teste feita (quando a plataforma permitir), acesso e download conferidos
+
+Publicar a página, ativar o checkout e definir preço exigem aprovação do proprietário.
+"""
+    return {"result": {"product_name": name, "price_cents": price, "currency": currency, "bonuses": bonuses,
+                       "guarantee_days": guarantee},
+            "notes": ["Kit em Markdown para colar no assistente de IA e na plataforma; nada foi gerado, publicado ou "
+                      "cadastrado por este sistema.",
+                      "O material, a copy e os mockups gerados a partir dele precisam de revisão humana antes de vender."],
+            "files": [_write(task, "kit-lancamento.md", md)]}
+
+
+# ------------------------------------------------------------------------------ campaign_planner
+def _with_utm(url: str, params: dict) -> str:
+    parts = urlsplit(url)
+    query = f"{parts.query}&{urlencode(params)}" if parts.query else urlencode(params)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
+
+
+def campaign_plan(db: Session, task: Task) -> dict:
+    """Campaign Planner: esqueleto dos 3 criativos (dor, desejo, resultado), links com UTM e checklist Meta + UTMify."""
+    i = _input(task)
+    concept = _concept(i.get("concept"), "input.concept")
+    _require_complete(concept, "A concepção")
+    name = _text(i.get("product_name"))
+    if not name:
+        raise ToolError("Informe input.product_name")
+    url = _text(i.get("landing_url"))
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.netloc:
+        raise ToolError("Informe input.landing_url com https://")
+    hooks = i.get("hooks")
+    if not isinstance(hooks, dict) or any(not _text(hooks.get(a)) for a in ANGLES):
+        raise ToolError("Informe input.hooks com os ganchos dor, desejo e resultado (texto seu; o curso não usa "
+                        "roteiro pronto)")
+    hooks = {a: _text(hooks[a]) for a in ANGLES}
+    if len({_norm(h) for h in hooks.values()}) != 3:
+        raise ToolError("Os 3 ganchos precisam ser diferentes: cada criativo trabalha um ângulo")
+
+    findings = [f"Gancho '{a}': frase de risco {ph!r}" for a, h in hooks.items()
+                for ph in RISKY_PHRASES_PT if re.search(rf"\b{re.escape(ph)}\b", h.lower())]
+    slug = _slug(name)
+    links = {a: _with_utm(url, {"utm_source": "facebook", "utm_medium": "paid", "utm_campaign": slug,
+                                "utm_content": f"{slug}-{a}"}) for a in ANGLES}
+    focus = {"dor": f"a dificuldade que a persona já vive: {concept['dor']}",
+             "desejo": f"o que ela quer facilitar ou conquistar: {concept['desejo']}",
+             "resultado": f"o que muda depois: {concept['resultado_final']}"}
+
+    blocks = []
+    for n, a in enumerate(ANGLES, 1):
+        blocks.append(f"""### Criativo {n} — ângulo {a}
+
+1. **Gancho (0–3 s):** {hooks[a]}
+2. **Aprofundamento:** desenvolva {focus[a]}. Fale como a persona ({concept['persona']}) pensa: {concept['pensamento_interno']}
+3. **Solução:** apresente "{name}" como ajuda prática — {concept['mecanismo']}
+4. **Demonstração:** mostre a capa, as páginas e o uso ({concept['formato']}); grave mãos manuseando o material impresso
+5. **Chamada para ação:** convide para conhecer ou comprar
+
+Link do anúncio: {links[a]}
+""")
+    md = f"""# Plano de criativos e campanha — {name}
+
+## Os 3 criativos
+
+{chr(10).join(blocks)}
+Produção: 3 textos em linguagem simples → 3 áudios (confira voz, pronúncia e pausas) → páginas mais fortes impressas
+→ cenas manuseando o produto → montagem em que a cena acompanha a fala e termina na chamada para ação.
+
+## Estrutura na Meta (preparar antes da campanha)
+
+- [ ] Página do Facebook criada e configurada
+- [ ] Portfólio empresarial com Página, Conta de anúncios e Pixel
+- [ ] Conta de anúncios com forma de pagamento
+- [ ] Pixel criado e token da API de Conversões gerado (não cole o token em documentos nem no chat)
+
+## Rastreamento na UTMify (antes de anunciar)
+
+- [ ] Plataforma de vendas (Hotmart, Cakto…) integrada
+- [ ] Conta do Facebook integrada e pixel cadastrado
+- [ ] Mesmo padrão de nomes: campanha `{slug}`, um conjunto, anúncios `{slug}-dor`, `{slug}-desejo`, `{slug}-resultado`
+- [ ] Links acima (ou o código de UTMs da UTMify) nos 3 anúncios
+- [ ] Caminho completo testado: anúncio → página → checkout → venda aparece na UTMify
+
+Criar a campanha, definir orçamento e publicar anúncios exigem aprovação do proprietário.
+"""
+    return {"result": {"product_name": name, "links": links, "hook_findings": findings,
+                       "hooks_approved": not findings},
+            "notes": ["Esqueleto preenchido com a concepção; o texto final, o áudio e a edição são feitos fora do "
+                      "sistema. Nada foi publicado nem gasto.",
+                      "Os parâmetros de UTM seguem um padrão nosso; se usar o código da UTMify, ele substitui estes.",
+                      "A checagem de frases é uma lista nossa, não substitui as regras da plataforma de anúncios."],
+            "files": [_write(task, "plano-criativos-campanha.md", md)]}
+
+
+LOW_TICKET_TOOLS = {
+    ("concept_analyst", "offer_triage"): offer_triage,
+    ("concept_analyst", "offer_election"): offer_election,
+    ("adjacency_modeler", "adjacency_check"): adjacency_check,
+    ("offer_builder", "launch_kit"): launch_kit,
+    ("campaign_planner", "campaign_plan"): campaign_plan,
+}
