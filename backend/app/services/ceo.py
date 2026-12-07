@@ -6,7 +6,7 @@ encadeadas por dependência e nunca executa o trabalho dos especialistas.
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Agent, Approval, Task, TaskStatus
+from app.models.entities import Agent, Approval, Product, Task, TaskStatus
 from app.services.tasks import TaskError, audit, create_task, next_runnable, run_task
 from app.services.llm import LLMProvider
 
@@ -74,7 +74,7 @@ def low_ticket_mining_pipeline(n: int = 3) -> list:
     return steps
 
 
-PIPELINE_PARAMS = {"low_ticket_mining": ("terms",)}
+PIPELINE_PARAMS = {"low_ticket_mining": ("terms",), "steady_payoff_release": ("product_id",)}
 
 PIPELINES = {"new_product": NEW_PRODUCT_PIPELINE, "steady_payoff_build": STEADY_PAYOFF_BUILD_PIPELINE,
              "steady_payoff_release": STEADY_PAYOFF_RELEASE_PIPELINE,
@@ -91,6 +91,8 @@ PIPELINE_LABELS = {
 
 def _params_for(pipeline: str, params: dict | None) -> tuple[list, dict]:
     params = dict(params or {})
+    if pipeline == "steady_payoff_release":
+        return _release_steps(params)
     if pipeline != "low_ticket_mining":
         return PIPELINES[pipeline], params
     terms = params.get("terms")
@@ -104,6 +106,19 @@ def _params_for(pipeline: str, params: dict | None) -> tuple[list, dict]:
     if not isinstance(country, str) or len(country) != 2 or not country.isupper():
         raise TaskError("params.country deve ter 2 letras maiúsculas (ex.: BR)")
     return low_ticket_mining_pipeline(n), {"terms": [t.strip() for t in terms], "country": country}
+
+
+def _release_steps(params: dict) -> tuple[list, dict]:
+    """Pacote do Steady Payoff; com params.product_id o pacote fica ligado ao produto (GET /products/{id}/release)."""
+    pid = params.get("product_id")
+    if pid is None:
+        return STEADY_PAYOFF_RELEASE_PIPELINE, {}
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid < 1:
+        raise TaskError("params.product_id deve ser o número de um produto")
+    steps = list(STEADY_PAYOFF_RELEASE_PIPELINE)
+    last = steps[-1]
+    steps[-1] = (*last[:4], {**last[4], "product_id": "$param:product_id"})
+    return steps, {"product_id": pid}
 
 
 def _resolve(v, created: list, params: dict):
@@ -123,6 +138,8 @@ def plan_goal(db: Session, goal: str, pipeline: str = "new_product", priority: i
     if not goal.strip():
         raise TaskError("O objetivo não pode ser vazio")
     steps, params = _params_for(pipeline, params)
+    if "product_id" in params and db.get(Product, params["product_id"]) is None:
+        raise TaskError("Produto não encontrado")
     created: list[Task] = []
     for step in steps:
         agent_key, template, dep_idx, action = step[:4]
@@ -145,6 +162,24 @@ def run_next(db: Session, provider: LLMProvider | None = None) -> Task | None:
     if task is None:
         return None
     return run_task(db, task, provider)
+
+
+def build_release(db: Session, product_id: int) -> list[Task]:
+    """Gera e roda, em ordem, o pacote do Steady Payoff ligado ao produto. Só ferramentas: sem IA, custo nem
+    etapa de risco. Para na primeira etapa que falhar; as seguintes ficam pendentes e aparecem em Tarefas."""
+    product = db.get(Product, product_id)
+    if product is None:
+        raise TaskError("Produto não encontrado")
+    tasks = plan_goal(db, f"pacote de entrega do produto #{product.id} ({product.name})",
+                      "steady_payoff_release", params={"product_id": product.id})
+    for t in tasks:
+        db.refresh(t)
+        if t.status != TaskStatus.PENDING:
+            break
+        run_task(db, t)
+        if t.status != TaskStatus.COMPLETED:
+            break
+    return tasks
 
 
 def run_until_blocked(db: Session, provider: LLMProvider | None = None, limit: int = 50) -> list[Task]:

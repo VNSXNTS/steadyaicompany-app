@@ -1,5 +1,11 @@
 # Changelog
 
+## [Fase 25 – Steady Payoff no painel]
+- `POST /products/{id}/release`: gera planilha e guia, revisa os dois e monta o pacote ligado ao produto, em ordem; para na primeira etapa que falhar (as seguintes ficam pendentes em Tarefas). Não publica nem envia nada.
+- Roteiro `steady_payoff_release` aceita `params.product_id` (validado: inteiro, produto existente); sem ele, o roteiro é o mesmo de antes.
+- Painel, tela Produtos: coluna "Pacote de entrega" com link de download, botão Gerar pacote / Gerar de novo e aviso da tarefa onde parou.
+- Testes: +14 no backend, +4 no painel.
+
 ## [Fase 24 – modelagem prática]
 - Ferramenta `modeling_compare` (Adjacency Modeler): compara 2 a 5 ideias de modelagem pelas perguntas da etapa 8, descarta cópia, distantes e sem necessidade, ordena por status, procura medida e fidelidade, devolve plano B, pedido de palavras-chave e registra a escolha humana com justificativa.
 - `adjacency_check` aceita `final_check` (checagem final da etapa 12).

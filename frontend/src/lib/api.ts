@@ -46,6 +46,7 @@ export type Approval = {
   id: number; task_id: number | null; action: string; details: Record<string, unknown>;
   consequences: string; status: string; decision_note: string; created_at: string; decided_at: string | null;
 };
+export type ProductRelease = { product_id: number; task_id: number; file: TaskFile; download_url: string; members: unknown[] };
 export type Product = { id: number; name: string; niche: string; description: string; price_cents: number; status: string };
 export type Dashboard = {
   agents_active: number; agents_total: number; tasks_running: number; tasks_pending: number;

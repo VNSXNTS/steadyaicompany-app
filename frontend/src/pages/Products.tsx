@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, type Product } from "../lib/api";
+import { API_BASE, ApiError, api, type Product, type ProductRelease, type Task } from "../lib/api";
 import { useApi, useToast } from "../lib/hooks";
 import { productStatusLabel, toCents, usd } from "../lib/format";
 import { Empty, ErrorNote, Field, Loading, PageHeader, Section, Status } from "../components/ui";
@@ -36,12 +36,13 @@ export function Products() {
       {list.data && list.data.length === 0 && <Empty title="Nenhum produto ainda" hint="Cadastre abaixo ou peça um plano ao CEO em Tarefas." />}
       {list.data && list.data.length > 0 && (
         <div className="overflow-x-auto"><table className="tbl">
-          <thead><tr><th>Produto</th><th>Nicho</th><th className="text-right">Preço</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Produto</th><th>Nicho</th><th className="text-right">Preço</th><th>Estado</th><th>Pacote de entrega</th><th></th></tr></thead>
           <tbody>{list.data.map((p) => (
             <tr key={p.id}>
               <td><div className="font-medium">{p.name}</div><div className="text-muted text-sm max-w-md">{p.description}</div></td>
               <td>{p.niche || "—"}</td><td className="num text-right">{usd(p.price_cents)}</td>
               <td><Status value={p.status} label={productStatusLabel[p.status] ?? p.status} /></td>
+              <td><ReleaseCell product={p} /></td>
               <td className="text-right"><button className="btn btn-small" disabled={p.status === "published" || p.status === "in_review"} onClick={() => publish(p)}>Pedir publicação</button></td>
             </tr>))}</tbody>
         </table></div>
@@ -56,5 +57,40 @@ export function Products() {
         </form>
       </Section>
     </>
+  );
+}
+
+/** Pacote de entrega (planilha + guia + checksums) ligado ao produto. Gerar não publica nem envia nada. */
+export function ReleaseCell({ product }: { product: Product }) {
+  const toast = useToast();
+  const rel = useApi(() => api.get<ProductRelease>(`/products/${product.id}/release`).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) return null;  // ainda sem pacote
+    throw e;
+  }));
+  const [busy, setBusy] = useState(false);
+
+  async function build() {
+    setBusy(true);
+    try {
+      const tasks = await api.post<Task[]>(`/products/${product.id}/release`);
+      const bad = tasks.find((t) => t.status !== "completed");
+      if (bad) toast(`Parou na tarefa #${bad.id}: ${bad.error || bad.status}. Veja em Tarefas.`, "erro");
+      else toast("Pacote gerado e revisado.");
+    } catch (err) { toast((err as Error).message, "erro"); }
+    finally { setBusy(false); rel.reload(); }
+  }
+
+  if (rel.loading && rel.data === undefined) return <span className="text-muted text-sm">Carregando…</span>;
+  if (rel.error) return <span className="text-sm">Erro ao ler o pacote. <button className="btn btn-small" onClick={rel.reload}>Tentar de novo</button></span>;
+  return (
+    <div className="grid gap-1 text-sm">
+      {rel.data ? (
+        <>
+          <a href={`${API_BASE}${rel.data.download_url}`} download>Baixar {rel.data.file.path.split("/").pop()}</a>
+          <span className="text-muted">Tarefa <a href={`#/tarefas?id=${rel.data.task_id}`}>#{rel.data.task_id}</a></span>
+        </>
+      ) : <span className="text-muted">Nenhum pacote</span>}
+      <div><button className="btn btn-small" disabled={busy} onClick={build}>{busy ? "Gerando…" : rel.data ? "Gerar de novo" : "Gerar pacote"}</button></div>
+    </div>
   );
 }

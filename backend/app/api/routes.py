@@ -74,6 +74,17 @@ def product_release(product_id: int, db: Session = Depends(get_db)):
     raise HTTPException(404, "Nenhum pacote de entrega aprovado para este produto")
 
 
+@router.post("/products/{product_id}/release", response_model=list[s.TaskOut], status_code=201)
+def build_product_release(product_id: int, db: Session = Depends(get_db)):
+    """Gera planilha + guia, revisa os dois e monta o pacote ligado ao produto. Não publica nem envia nada."""
+    if db.get(Product, product_id) is None:
+        raise HTTPException(404, "Produto não encontrado")
+    try:
+        return ceo.build_release(db, product_id)
+    except TaskError as e:
+        _bad(e)
+
+
 @router.get("/tasks/{task_id}/files/{index}")
 def download_task_file(task_id: int, index: int, db: Session = Depends(get_db)):
     task = db.get(Task, task_id)
