@@ -12,6 +12,7 @@ Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.
 | Adjacency Modeler | `modeling_compare` | Compara 2 a 5 ideias de modelagem, descarta o que não serve, sugere uma direção e registra a sua escolha | não |
 | Adjacency Modeler | `adjacency_check` | Confere se a nova concepção é adjacente à de referência (nem cópia, nem distante) e se o meio bate com o que mudou | não |
 | Offer Builder | `launch_kit` | Kit de lançamento: prompts de produto, copy e mockups + checklist de checkout | `kit-lancamento.md` |
+| Offer Builder | `launch_check` | Confere o lançamento antes de publicar: reembolso, links de checkout, bônus, área de membros e testes | não |
 | Campaign Planner | `campaign_plan` | 3 criativos (dor, desejo, resultado), links com UTM e checklist de Meta + UTMify | `plano-criativos-campanha.md` |
 | Route Scout | `saturation_check` | Diz se a ideia é "mais do mesmo" ou rota alternativa, pelas ofertas parecidas que você achou e pelos critérios de escolha (Aula 4) | não |
 | Need Validator | `real_need_check` | Confere necessidade real e motivo de compra e se a data sazonal dá tempo (Aula 5) | não |
@@ -260,3 +261,33 @@ especificar dentro do mesmo núcleo); 11 reconstruir a concepção; 12 checagem 
 Exemplo da aula: do Multímetro na Prática saíram duas ideias, alicate amperímetro (adjacência, mais fiel) e multímetro
 no ar-condicionado split (especificidade). O agente deu potencial 8,5 e 9,1, mas a pesquisa no YouTube mostrou muita
 procura pelo alicate (vídeo com 917 mil visualizações) e pouca pelo split; a escolha foi o alicate.
+
+## Lançamento na prática (Fase 26, Módulos 4 e 5)
+
+O que as aulas mostram na prática, e onde isso está no sistema:
+
+- **Material (Módulo 4):** concepção modelada + prompt num chat novo; a geração pode levar horas. Está no `launch_kit`.
+- **Página (Lovable):** a copy segue bloco a bloco a página de referência; os 4 bônus são complementos do material
+  principal; dois planos (no curso, R$ 17,90 sem bônus e R$ 27,90 com bônus). `launch_kit` com `complete_price_cents`.
+- **Mockups:** no mesmo chat do material, referências como arquivo e na ordem (produto, bônus, composição final);
+  pedir design diferente para cada bônus; fundo transparente e WebP.
+- **Hotmart:** descrição com 200+ caracteres, área de membros com a aula "Baixe o material aqui", um checkout por
+  plano e cada botão da página no link certo.
+
+`launch_check`, antes de publicar:
+```json
+{"tool": "launch_check",
+ "material": {"capa_separada": true, "paginas_numeradas": true, "pdf_completo": true},
+ "members_area": {"pdf_na_area_de_membros": true, "area_publicada": true},
+ "tests": {"conferida_no_computador": true, "conferida_no_celular": true, "links_abertos": true, "compra_teste": false},
+ "plans": [{"name": "Plano básico", "price_cents": 1790, "checkout_url": "https://pay.hotmart.com/...",
+            "button_urls": ["https://pay.hotmart.com/..."]},
+           {"name": "Plano completo", "price_cents": 2790, "checkout_url": "https://pay.hotmart.com/...",
+            "button_urls": ["https://pay.hotmart.com/..."]}],
+ "old_links": ["link do modelo antigo"], "page_refund_days": 7, "platform_refund_days": 7,
+ "bonuses": [{"name": "...", "image": "bonus1.webp"}], "page_images": ["mockup.webp"],
+ "carousel_pages": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "print_pages": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]}
+```
+Devolve `ready`, `blocking` (impede publicar) e `warnings`. É conferência por regras sobre o que você informou: não
+abre a página nem a plataforma. Na aula, a Hotmart ficou com 7 dias de reembolso e a página com 15: o `launch_check`
+bloqueia isso.

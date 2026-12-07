@@ -499,12 +499,22 @@ def launch_kit(db: Session, task: Task) -> dict:
         raise ToolError(f"guarantee_days deve ser inteiro >= {MIN_GUARANTEE_DAYS} (direito de arrependimento)")
     language = _text(i.get("language")) or "português do Brasil"
     symbol = "R$" if currency == "BRL" else "US$"
-    price_txt = f"{symbol} {price // 100},{price % 100:02d}" if currency == "BRL" else f"{symbol}{price / 100:.2f}"
+
+    def money(c: int) -> str:
+        return f"{symbol} {c // 100},{c % 100:02d}" if currency == "BRL" else f"{symbol}{c / 100:.2f}"
+    price_txt = money(price)
+    complete = i.get("complete_price_cents")
+    if complete is not None:
+        complete = _positive_int(complete, "input.complete_price_cents")
+        if complete <= price:
+            raise ToolError("complete_price_cents (plano completo, com bônus) deve ser maior que price_cents")
+    plans_txt = (f"plano básico {price_txt} (só o material) e plano completo {money(complete)} (material + 4 bônus)"
+                 if complete else f"{price_txt}")
     bonus_list = "\n".join(f"{n}. {b}" for n, b in enumerate(bonuses, 1))
 
     md = f"""# Kit de lançamento — {name}
 
-Preço: {price_txt} · Garantia: {guarantee} dias · Idioma do material: {language}
+Preço: {plans_txt} · Garantia: {guarantee} dias · Idioma do material: {language}
 
 ## Concepção modelada (cole antes de cada prompt)
 
@@ -530,9 +540,9 @@ numeração do rodapé · PDF completo.
 
 Use a copy de página que vou colar apenas como modelo de estrutura: mesmos blocos, mesma ordem, nada a mais e nada a
 menos, sem escrever onde o modelo não tem texto. Reescreva todo o conteúdo para "{name}", fiel à concepção acima
-(persona, dores, desejo, mecanismo, promessa e formato), com preço {price_txt}, garantia de {guarantee} dias e estes
-bônus: {", ".join(bonuses)}. Não invente depoimentos, números de alunos ou resultados. Entregue a copy completa,
-pronta para colar.
+(persona, dores, desejo, mecanismo, promessa e formato), com preço {plans_txt}, garantia de {guarantee} dias e estes
+bônus: {", ".join(bonuses)}. Os bônus são complementos que trabalham junto com o material principal; descreva cada um
+assim. Não invente depoimentos, números de alunos ou resultados. Entregue a copy completa, pronta para colar.
 
 Depois, na sua página: peça a troca da copy linha por linha, sem resumir nem reescrever, e confira se nenhum texto
 do produto antigo ficou.
@@ -544,26 +554,145 @@ fundo branco. Depois, 4 imagens separadas em formato de caixa, uma para cada bô
 {", ".join(bonuses)}. Por fim, a composição final: produto em destaque e os 4 bônus ao redor. Use as referências só
 como estilo; não invente páginas nem mude o conteúdo.
 
+Antes de enviar o Prompt A: anexe as referências como arquivo (não link), nesta ordem: composição do produto, caixa de
+bônus, composição final. Erros comuns da IA: os 4 bônus com o mesmo design (peça um design diferente para cada tema) e
+a composição final diferente da referência (reenvie a referência e peça para conferir no final).
+
 Prompt B: escolha as páginas mais fortes e reconhecíveis do material. Impressão: capa + 12 páginas. Carrossel da
 página de vendas: 10 páginas. Devolva as duas sequências na numeração do Canva (a capa é a página 1).
 
+Imagens na página: tire o fundo dos mockups (Canva) e exporte mantendo o fundo transparente (Squoosh); converta
+tudo para WebP para a página carregar rápido (o conversor comum põe fundo branco). Mockup completo na primeira dobra
+e no plano completo; mockup sem bônus no plano básico e em "tudo que você vai receber"; cada bônus no seu card; as
+10 páginas no carrossel. Antes de publicar, confira tudo com a ferramenta `launch_check`.
+
 ## 4. Checklist — checkout (Hotmart, Cakto ou outra)
 
-- [ ] Produto cadastrado: nome, descrição, imagem, preço {price_txt} e PDF
-- [ ] Entrega configurada (área de membros ou download) e testada
-- [ ] Formas de pagamento ativas; um link de checkout por plano, sem misturar planos
+- [ ] Produto cadastrado: nome, descrição (a Hotmart pede no mínimo 200 caracteres), imagem, preço {plans_txt} e PDF
+- [ ] Área de membros com o nome do produto, um módulo e uma aula "Baixe o material aqui" com o PDF; publicada
+- [ ] Prazo de reembolso igual na plataforma e na página ({guarantee} dias)
+- [ ] Formas de pagamento ativas; um link de checkout por plano (duplique a página de checkout para o 2º plano)
 - [ ] Todos os botões da página com o link novo; nenhum link antigo
 - [ ] Página publicada e conferida no computador e no celular
 - [ ] Compra-teste feita (quando a plataforma permitir), acesso e download conferidos
 
 Publicar a página, ativar o checkout e definir preço exigem aprovação do proprietário.
 """
-    return {"result": {"product_name": name, "price_cents": price, "currency": currency, "bonuses": bonuses,
-                       "guarantee_days": guarantee},
+    return {"result": {"product_name": name, "price_cents": price, "complete_price_cents": complete,
+                       "currency": currency, "bonuses": bonuses, "guarantee_days": guarantee},
             "notes": ["Kit em Markdown para colar no assistente de IA e na plataforma; nada foi gerado, publicado ou "
                       "cadastrado por este sistema.",
                       "O material, a copy e os mockups gerados a partir dele precisam de revisão humana antes de vender."],
             "files": [_write(task, "kit-lancamento.md", md)]}
+
+
+LAUNCH_MATERIAL = ("capa_separada", "paginas_numeradas", "pdf_completo")
+LAUNCH_MEMBERS = ("pdf_na_area_de_membros", "area_publicada")
+LAUNCH_TESTS = ("conferida_no_computador", "conferida_no_celular", "links_abertos", "compra_teste")
+CAROUSEL_SIZE = 10
+PRINT_PAGES = 13  # capa + 12 páginas
+
+
+def _launch_flags(v, keys: tuple, name: str) -> dict:
+    if not isinstance(v, dict) or any(not isinstance(v.get(k), bool) for k in keys):
+        raise ToolError(f"Informe input.{name} com true/false em: {', '.join(keys)}")
+    return {k: v[k] for k in keys}
+
+
+def launch_check(db: Session, task: Task) -> dict:
+    """Offer Builder: confere o lançamento antes de publicar (Módulo 4 e 5 do curso). Só regras: não abre a página,
+    não chama a plataforma e não publica nada. Bloqueios impedem `ready`; avisos não."""
+    i = _input(task)
+    blocks, warnings = [], []
+    material = _launch_flags(i.get("material"), LAUNCH_MATERIAL, "material")
+    members = _launch_flags(i.get("members_area"), LAUNCH_MEMBERS, "members_area")
+    tests = _launch_flags(i.get("tests"), LAUNCH_TESTS, "tests")
+    for k, v in material.items():
+        if not v:
+            blocks.append(f"Material: {k.replace('_', ' ')} não confirmado")
+    for k, v in members.items():
+        if not v:
+            blocks.append(f"Área de membros: {k.replace('_', ' ')} não confirmado")
+    for k in ("conferida_no_computador", "conferida_no_celular", "links_abertos"):
+        if not tests[k]:
+            blocks.append(f"Teste: {k.replace('_', ' ')} não confirmado")
+    if not tests["compra_teste"]:
+        warnings.append("Compra-teste não feita: faça uma quando a plataforma permitir.")
+
+    plans = i.get("plans")
+    if not isinstance(plans, list) or not 1 <= len(plans) <= 3:
+        raise ToolError("Informe input.plans: 1 a 3 planos com name, price_cents, checkout_url e button_urls")
+    old = {_text(u) for u in (i.get("old_links") or []) if _text(u)}
+    seen_checkout, plan_out = {}, []
+    for n, p in enumerate(plans):
+        if not isinstance(p, dict) or not _text(p.get("name")):
+            raise ToolError(f"plans[{n}] precisa de name")
+        pname = _text(p["name"])
+        _positive_int(p.get("price_cents"), f"plans[{n}].price_cents")
+        url = _text(p.get("checkout_url"))
+        buttons = p.get("button_urls")
+        if not isinstance(buttons, list) or not buttons:
+            raise ToolError(f"plans[{n}].button_urls: liste o link de cada botão desse plano na página")
+        if not url.startswith("https://"):
+            blocks.append(f"{pname}: link de checkout ausente ou sem https")
+        elif url in seen_checkout:
+            blocks.append(f"{pname}: mesmo link de checkout do plano {seen_checkout[url]} (planos misturados)")
+        else:
+            seen_checkout[url] = pname
+        wrong = [b for b in buttons if _text(b) != url]
+        if wrong:
+            blocks.append(f"{pname}: {len(wrong)} botão(ões) com link diferente do checkout deste plano")
+        stale = [b for b in buttons + [url] if _text(b) in old]
+        if stale:
+            blocks.append(f"{pname}: ainda usa link antigo")
+        plan_out.append({"name": pname, "price_cents": p["price_cents"], "buttons": len(buttons),
+                         "buttons_wrong": len(wrong)})
+    prices = [p["price_cents"] for p in plans]
+    if len(set(prices)) != len(prices):
+        warnings.append("Há planos com o mesmo preço: confira se cada botão leva ao plano certo.")
+
+    page_days, platform_days = i.get("page_refund_days"), i.get("platform_refund_days")
+    for v, nm in ((page_days, "page_refund_days"), (platform_days, "platform_refund_days")):
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise ToolError(f"Informe input.{nm} (inteiro, em dias)")
+    if min(page_days, platform_days) < MIN_GUARANTEE_DAYS:
+        blocks.append(f"Reembolso abaixo de {MIN_GUARANTEE_DAYS} dias (direito de arrependimento)")
+    if page_days != platform_days:
+        blocks.append(f"Reembolso diferente: a página promete {page_days} dias e a plataforma tem {platform_days}")
+
+    bonuses = i.get("bonuses") or []
+    if not isinstance(bonuses, list):
+        raise ToolError("input.bonuses deve ser uma lista de {name, image}")
+    if bonuses:
+        names = [_norm(b.get("name")) if isinstance(b, dict) else "" for b in bonuses]
+        imgs = [_text(b.get("image")) if isinstance(b, dict) else "" for b in bonuses]
+        if any(not x for x in names) or len(set(names)) != len(names):
+            blocks.append("Bônus: todos precisam de nome, e nomes diferentes")
+        if any(not x for x in imgs):
+            blocks.append("Bônus: falta a imagem de algum bônus")
+        elif len(set(imgs)) != len(imgs):
+            blocks.append("Bônus: a mesma imagem foi usada em mais de um bônus")
+
+    images = [_text(x) for x in (i.get("page_images") or []) if _text(x)]
+    heavy = [x for x in images if not x.lower().endswith(".webp")]
+    if heavy:
+        warnings.append(f"{len(heavy)} imagem(ns) da página fora de WebP: a página carrega mais devagar.")
+    carousel = i.get("carousel_pages")
+    if carousel is not None and (not isinstance(carousel, list) or len(carousel) != CAROUSEL_SIZE):
+        warnings.append(f"Carrossel com {len(carousel) if isinstance(carousel, list) else 0} páginas; o método usa "
+                        f"{CAROUSEL_SIZE}.")
+    prints = i.get("print_pages")
+    if prints is not None and (not isinstance(prints, list) or len(prints) != PRINT_PAGES):
+        warnings.append(f"Impressão com {len(prints) if isinstance(prints, list) else 0} páginas; o método usa capa + 12.")
+    if isinstance(carousel, list) and 1 in carousel:
+        warnings.append("A capa (página 1 no Canva) está no carrossel; ela já aparece no mockup.")
+
+    ready = not blocks
+    return {"result": {"ready": ready, "blocking": blocks, "warnings": warnings, "plans": plan_out},
+            "notes": ["Conferência por regras a partir do que você informou; nada foi aberto, publicado ou cadastrado.",
+                      "Publicar a página e ativar o checkout continuam exigindo aprovação do proprietário."
+                      if ready else "Corrija os bloqueios e rode de novo antes de publicar."],
+            "files": []}
 
 
 # ------------------------------------------------------------------------------ campaign_planner
@@ -784,6 +913,7 @@ LOW_TICKET_TOOLS = {
     ("adjacency_modeler", "adjacency_check"): adjacency_check,
     ("adjacency_modeler", "modeling_compare"): modeling_compare,
     ("offer_builder", "launch_kit"): launch_kit,
+    ("offer_builder", "launch_check"): launch_check,
     ("campaign_planner", "campaign_plan"): campaign_plan,
     ("route_scout", "saturation_check"): saturation_check,
     ("need_validator", "real_need_check"): real_need_check,

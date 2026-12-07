@@ -1,5 +1,11 @@
 # Changelog
 
+## [Fase 26 – lançamento na prática]
+- Aulas do Módulo 4 (criação do material) e do Módulo 5 (página no Lovable, mockups, Hotmart).
+- `launch_kit` aceita `complete_price_cents` (plano básico + plano completo com os bônus, que precisa custar mais) e traz os passos das aulas: bônus como complementos, ordem das referências dos mockups, erros comuns da IA, imagens em WebP com fundo transparente, área de membros "Baixe o material aqui", reembolso igual na página e na plataforma, um checkout por plano.
+- Ferramenta nova `launch_check` (Offer Builder): confere o lançamento antes de publicar. Bloqueia reembolso diferente entre página e plataforma ou abaixo de 7 dias, botão com link de outro plano, dois planos com o mesmo checkout, link antigo, link sem https, bônus sem imagem ou com imagem repetida, material, área de membros e testes não confirmados. Avisa sobre compra-teste não feita, imagens fora de WebP e carrossel/impressão fora de 10 e capa + 12.
+- `PROJECT_STATUS.md`: fases 7b a 25 marcadas como na `main`; Fase 14 existe numa branch fora da `main`. Testes: +20.
+
 ## [Fase 25 – Steady Payoff no painel]
 - `POST /products/{id}/release`: gera planilha e guia, revisa os dois e monta o pacote ligado ao produto, em ordem; para na primeira etapa que falhar (as seguintes ficam pendentes em Tarefas). Não publica nem envia nada.
 - Roteiro `steady_payoff_release` aceita `params.product_id` (validado: inteiro, produto existente); sem ele, o roteiro é o mesmo de antes.
