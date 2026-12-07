@@ -9,6 +9,7 @@ Use pelo painel (Agentes → ferramenta + entrada JSON) ou pela API, com `input.
 |---|---|---|---|
 | Concept Analyst | `offer_triage` | Triagem de uma oferta minerada: 9 elementos, 10 características, sinais e CPM de referência → MANTER, INVESTIGAR ou DESCARTAR | não |
 | Concept Analyst | `offer_election` | Compara de 2 a 5 triagens e indica uma; registra a sua escolha e a justificativa | não |
+| Adjacency Modeler | `modeling_compare` | Compara 2 a 5 ideias de modelagem, descarta o que não serve, sugere uma direção e registra a sua escolha | não |
 | Adjacency Modeler | `adjacency_check` | Confere se a nova concepção é adjacente à de referência (nem cópia, nem distante) e se o meio bate com o que mudou | não |
 | Offer Builder | `launch_kit` | Kit de lançamento: prompts de produto, copy e mockups + checklist de checkout | `kit-lancamento.md` |
 | Campaign Planner | `campaign_plan` | 3 criativos (dor, desejo, resultado), links com UTM e checklist de Meta + UTMify | `plano-criativos-campanha.md` |
@@ -227,3 +228,35 @@ persona, dor específica, resultado, comunicação); busque onde a mesma dificul
 o teste de proximidade. Sem vizinho, especifique (multímetro geral → multímetro para ar-condicionado e refrigeração).
 Adjacente: paquímetro → micrômetro; ar-condicionado split → lavadoras. Distante (não faça): ar-condicionado → folhas de
 tomate.
+
+## Modelagem prática (Fase 24, Módulo 3, Aula 2)
+
+As 12 etapas da aula: 1 objetivo (sair da referência e chegar a uma concepção nova, sem copiar); 2 ponto de partida
+(a oferta eleita e a concepção analisada); 3 revisão rápida; 4 identificar o núcleo; 5 separar núcleo e superfície
+(não copiar nome, design, textos, página nem comunicação); 6 escolher o meio; 7 pesquisar com o Chat (amplia as
+opções, a decisão é humana); 8 comparar as oportunidades; 9 descartar o que não serve; 10 escolher a direção (plano B:
+especificar dentro do mesmo núcleo); 11 reconstruir a concepção; 12 checagem final.
+
+`modeling_compare` cobre as etapas 8 a 10:
+```json
+{"tool": "modeling_compare", "reference_concept": {"...": "..."},
+ "ideas": [{"name": "Alicate amperímetro na prática", "means": "especificacao", "new_concept": {"...": "..."},
+            "checks": {"situacao_parecida": true, "publico_proximo": true, "mecanismo_funciona": true,
+                       "formato_faz_sentido": true, "existe_necessidade": true, "identidade_propria": true},
+            "demand": {"source": "YouTube: como usar alicate amperímetro", "views": 917000}},
+           {"...": "segunda ideia"}],
+ "chosen_index": 0, "justification": "Modelagem fiel, nome próprio e muita procura no YouTube"}
+```
+- Descarta: cópia, passou do ponto ou qualquer pergunta da etapa 8 com "não" (motivo em `discarded`).
+- Ordena: aprovada antes de revisar, depois a procura medida (visualizações), depois a mais fiel (menos mudanças).
+- Sem nenhuma ideia boa, devolve o plano B. Devolve também `demand_prompt` (10 palavras-chave por ideia para pesquisar
+  no YouTube) e, com a escolha registrada, `concept_prompt` para pedir a concepção completa sem transformar o material
+  em outra coisa.
+- `chosen_index` + `justification` (20+ caracteres) são opcionais; sem eles, fica só a sugestão.
+
+`adjacency_check` aceita `final_check` (etapa 12): `publico_claro`, `dor_especifica`, `mecanismo_coerente`,
+`formato_adequado`, `resultado_compreensivel`, `logica_preservada`, `identidade_propria`. Algum "não" vira `revisar`.
+
+Exemplo da aula: do Multímetro na Prática saíram duas ideias, alicate amperímetro (adjacência, mais fiel) e multímetro
+no ar-condicionado split (especificidade). O agente deu potencial 8,5 e 9,1, mas a pesquisa no YouTube mostrou muita
+procura pelo alicate (vídeo com 917 mil visualizações) e pouca pelo split; a escolha foi o alicate.

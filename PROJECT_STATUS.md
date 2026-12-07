@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Steady AI Company (atualizado na Fase 23, 2026-12-07)
+# PROJECT_STATUS — Steady AI Company (atualizado na Fase 24, 2026-12-07)
 
 Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 
@@ -28,6 +28,7 @@ Legenda: ✅ funciona e testado · 🟡 parcial · ⬜ não iniciado
 | 21 Coleta automática | 🟡 | **Branch `feature/fase-21-coleta-automatica` (base `feature/fase-20b-rota-necessidade`), em revisão.** Market Hunter ganhou ferramenta (`ad_library_mining`, Apify com teto de gasto); Concept Analyst lê a página e preenche a concepção com o Ollama (`concept_extraction`); Need Validator mede a procura no YouTube (`youtube_demand`, cota com teto). Migração `0006` (`connector_usage`). **Nada testado contra os serviços reais** (só servidores falsos). Próximo: o CEO rodar a sequência sozinho (Fase 22). |
 | 22 Escolha e modelagem | 🟡 | **Branch `feature/fase-22-escolha-modelagem` (base `feature/fase-21-coleta-automatica`), em revisão.** Regras das aulas Módulo 2 Aula 3 (escolha da melhor oferta) e Módulo 3 Aula 1 (modelagem por adjacência) nos agentes existentes: perguntas do produto, nível da persona e procura na triagem; desempate da eleição pelo gasto estimado por dia; teste de proximidade, núcleo que fica e pedido de 5 vizinhos na adjacência. Por regras, sem IA, rede nem custo. SQLite 564 passed/3 skipped. **Não rodado:** PostgreSQL, Windows, painel. |
 | 23 CEO roda a mineração | 🟡 | **Branch `feature/fase-23-ceo-mineracao` (base `feature/fase-22-escolha-modelagem`), em revisão.** Roteiro `low_ticket_mining`: mineração (pede aprovação por gastar crédito do Apify) → concepção de cada candidata pelo Ollama → triagem → eleição sugerida; a escolha final fica com você. Campo de termos no painel. SQLite e painel testados com servidores falsos. **Não testado:** Apify, Ollama e páginas reais; PostgreSQL; Windows; navegador. |
+| 24 Modelagem prática | 🟡 | **Branch `feature/fase-24-modelagem-pratica` (base `feature/fase-23-ceo-mineracao`), em revisão.** Aula Módulo 3, Aula 2: `modeling_compare` compara ideias de modelagem, descarta o que não serve, sugere a direção e registra a escolha humana; checagem final da etapa 12 em `adjacency_check`. Por regras, sem IA, rede nem custo. **Não rodado:** PostgreSQL, Windows; painel sem mudança. |
 
 ## Testes executados (sessão de 2026-11-21, Linux, Python 3.13, Node 22)
 - Backend: `python -m pytest -q` → **56 passed**, 0 falhas, 0 erros (39 existentes + 17 em `test_auth_security.py`).

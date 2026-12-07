@@ -325,6 +325,11 @@ TOO_FAR = {"nicho", "persona", "dor", "mecanismo"}
 # Teste de proximidade e núcleo que permanece (Módulo 3, Aula 1, modelagem por adjacência). Opcionais.
 PROXIMITY = ("situacao_parecida", "uso_semelhante", "mesmo_mecanismo_resolve")
 CORE = ("logica_de_compra", "principio_da_solucao", "tipo_de_ajuda", "forma_de_uso")
+# Módulo 3, Aula 2 (modelagem prática): etapa 8 (comparar as oportunidades) e etapa 12 (checagem final).
+COMPARE_CHECKS = ("situacao_parecida", "publico_proximo", "mecanismo_funciona", "formato_faz_sentido",
+                  "existe_necessidade", "identidade_propria")
+FINAL_CHECK = ("publico_claro", "dor_especifica", "mecanismo_coerente", "formato_adequado",
+               "resultado_compreensivel", "logica_preservada", "identidade_propria")
 
 
 def _bool_map(obj, keys, label):
@@ -346,19 +351,10 @@ def adjacent_ideas_prompt(c: dict) -> str:
               "o mesmo mecanismo ainda resolve?")
 
 
-def adjacency_check(db: Session, task: Task) -> dict:
-    """Adjacency Modeler: confere se a nova concepção é adjacente à de referência (nem cópia, nem distante)."""
-    i = _input(task)
-    ref = _concept(i.get("reference_concept"), "input.reference_concept")
-    new = _concept(i.get("new_concept"), "input.new_concept")
-    means = _text(i.get("means"))
-    if means not in MEANS:
-        raise ToolError(f"Informe input.means: um de {', '.join(MEANS)}")
-    _require_complete(ref, "A concepção de referência")
+def _adjacency_eval(ref: dict, new: dict, means: str, proximity, core_kept, label: str) -> dict:
     missing = _missing(new)
     changed = [k for k in CONCEPT_ELEMENTS if _norm(ref[k]) != _norm(new[k])]
     kept = [k for k in CONCEPT_ELEMENTS if k not in changed]
-
     issues = [f"Nova concepção incompleta: faltam {', '.join(missing)}"] if missing else []
     if not changed:
         issues.append("Nada mudou: isto é cópia, não modelagem")
@@ -370,24 +366,114 @@ def adjacency_check(db: Session, task: Task) -> dict:
     broken = sorted(keep & set(changed))
     if broken:
         issues.append(f"No meio '{means}' estes elementos deveriam ficar iguais e mudaram: {', '.join(broken)}")
-
-    prox = _bool_map(i.get("proximity"), PROXIMITY, "input.proximity")
-    core = _bool_map(i.get("core_kept"), CORE, "input.core_kept")
+    prox = _bool_map(proximity, PROXIMITY, f"{label}.proximity")
+    core = _bool_map(core_kept, CORE, f"{label}.core_kept")
     if prox and not all(prox.values()):
         issues.append("Teste de proximidade falhou: " + ", ".join(k for k, v in prox.items() if not v))
     if core and not all(core.values()):
         issues.append("O núcleo mudou (deveria ficar): " + ", ".join(k for k, v in core.items() if not v))
-
     status = "aprovada" if not issues else ("passou_do_ponto" if TOO_FAR <= set(changed) else
                                             "copia" if not changed else "revisar")
+    return {"status": status, "changed": changed, "kept": kept, "issues": issues, "proximity": prox, "core_kept": core}
+
+
+def adjacency_check(db: Session, task: Task) -> dict:
+    """Adjacency Modeler: confere se a nova concepção é adjacente à de referência (nem cópia, nem distante)."""
+    i = _input(task)
+    ref = _concept(i.get("reference_concept"), "input.reference_concept")
+    new = _concept(i.get("new_concept"), "input.new_concept")
+    means = _text(i.get("means"))
+    if means not in MEANS:
+        raise ToolError(f"Informe input.means: um de {', '.join(MEANS)}")
+    _require_complete(ref, "A concepção de referência")
+    ev = _adjacency_eval(ref, new, means, i.get("proximity"), i.get("core_kept"), "input")
+    fc = _bool_map(i.get("final_check"), FINAL_CHECK, "input.final_check")
+    if fc and not all(fc.values()):
+        ev["issues"].append("Checagem final falhou: " + ", ".join(k for k, v in fc.items() if not v))
+        if ev["status"] == "aprovada":
+            ev["status"] = "revisar"
+    status, changed, kept, issues, prox, core = (ev["status"], ev["changed"], ev["kept"], ev["issues"],
+                                                 ev["proximity"], ev["core_kept"])
     return {"result": {"status": status, "means": means, "changed": changed, "kept": kept, "issues": issues,
-                       "distance": len(changed), "proximity": prox, "core_kept": core,
+                       "distance": len(changed), "proximity": prox, "core_kept": core, "final_check": fc,
                        "ideas_prompt": adjacent_ideas_prompt(ref)},
             "notes": ["A comparação é por texto: palavras diferentes contam como mudança mesmo com o mesmo sentido; "
                       "confira os elementos marcados.",
                       "O teste não diz se existe demanda para a nova concepção. Plano B do curso: se não achar um "
                       "vizinho, torne a concepção mais específica (meio 'especificacao')."],
             "files": []}
+
+
+def modeling_compare(db: Session, task: Task) -> dict:
+    """Adjacency Modeler: compara 2 a 5 ideias de modelagem (etapas 8 a 10 da aula de modelagem prática).
+
+    Descarta o que não serve (cópia, passou do ponto, alguma pergunta da etapa 8 com "não"), ordena o resto e sugere
+    uma direção. A escolha é humana: só vira decisão com chosen_index + justification.
+    """
+    i = _input(task)
+    ref = _concept(i.get("reference_concept"), "input.reference_concept")
+    _require_complete(ref, "A concepção de referência")
+    ideas = i.get("ideas")
+    if not isinstance(ideas, list) or not 2 <= len(ideas) <= 5:
+        raise ToolError("Informe input.ideas: de 2 a 5 ideias")
+    rows, discarded = [], []
+    for n, idea in enumerate(ideas):
+        lab = f"ideas[{n}]"
+        if not isinstance(idea, dict) or not _text(idea.get("name")):
+            raise ToolError(f"{lab}.name é obrigatório")
+        means = _text(idea.get("means"))
+        if means not in MEANS:
+            raise ToolError(f"{lab}.means deve ser um de {', '.join(MEANS)}")
+        new = _concept(idea.get("new_concept"), f"{lab}.new_concept")
+        checks = _bool_map(idea.get("checks"), COMPARE_CHECKS, f"{lab}.checks")
+        if checks is None:
+            raise ToolError(f"{lab}.checks é obrigatório: {', '.join(COMPARE_CHECKS)}")
+        demand = idea.get("demand")
+        views = None
+        if demand is not None:
+            if not isinstance(demand, dict) or not _text(demand.get("source")):
+                raise ToolError(f"{lab}.demand deve ter source (onde pesquisou) e views (soma das visualizações)")
+            views = _opt_int(demand.get("views"), f"{lab}.demand.views")
+        ev = _adjacency_eval(ref, new, means, idea.get("proximity"), idea.get("core_kept"), lab)
+        failed = [k for k in COMPARE_CHECKS if not checks[k]]
+        row = {"index": n, "name": _text(idea["name"]), "means": means, "status": ev["status"],
+               "changed": ev["changed"], "distance": len(ev["changed"]), "issues": ev["issues"],
+               "checks_failed": failed, "demand_views": views}
+        if ev["status"] in ("copia", "passou_do_ponto") or failed:
+            row["discard_reason"] = ("; ".join(ev["issues"]) if ev["status"] in ("copia", "passou_do_ponto")
+                                     else "Etapa 8 com 'não': " + ", ".join(failed))
+            discarded.append(row)
+        else:
+            rows.append(row)
+    # Ordem: aprovada antes de revisar > procura medida (visualizações) > mais fiel à original (menos mudanças).
+    ranked = sorted(rows, key=lambda r: (r["status"] != "aprovada", -(r["demand_views"] or 0), r["distance"]))
+    suggested = ranked[0] if ranked else None
+    plan_b = None if ranked else ("Nenhuma ideia próxima serviu. Plano B: torne a concepção de referência mais "
+                                  "específica dentro do mesmo núcleo (meio 'especificacao').")
+    notes = ["A sugestão segue regras; a escolha é sua (etapa 10). Valide a procura antes: peça 10 palavras-chave "
+             "por ideia e veja as visualizações no YouTube."]
+    if any(r["demand_views"] is None for r in rows):
+        notes.append("Há ideias sem procura medida: a ordem entre elas usa só o status e a distância.")
+    decision = None
+    chosen = i.get("chosen_index")
+    if chosen is not None:
+        if isinstance(chosen, bool) or not isinstance(chosen, int) or chosen not in [r["index"] for r in rows]:
+            raise ToolError("chosen_index deve ser o índice de uma ideia que não foi descartada")
+        just = _text(i.get("justification"))
+        if len(just) < 20:
+            raise ToolError("Escreva a justification da escolha (pelo menos 20 caracteres)")
+        pick = next(r for r in rows if r["index"] == chosen)
+        decision = {"index": chosen, "name": pick["name"], "justification": just,
+                    "concept_prompt": (f"Me dê a concepção completa de \"{pick['name']}\", 100% alinhada à persona, "
+                                       "às dores, aos desejos, ao resultado final, ao pensamento interno, ao nicho e ao "
+                                       "subnicho, no mesmo modelo de concepção. Não transforme o material em outra "
+                                       "coisa.")}
+    names = [_text(x["name"]) for x in ideas]
+    return {"result": {"ranking": ranked, "discarded": discarded, "suggested": suggested, "plan_b": plan_b,
+                       "decision": decision,
+                       "demand_prompt": ("Me dê 10 palavras-chave para cada uma destas ideias, para eu pesquisar no "
+                                         "YouTube se as pessoas procuram por isso: " + "; ".join(names) + ".")},
+            "notes": notes, "files": []}
 
 
 # --------------------------------------------------------------------------------- offer_builder
@@ -696,6 +782,7 @@ LOW_TICKET_TOOLS = {
     ("concept_analyst", "offer_triage"): offer_triage,
     ("concept_analyst", "offer_election"): offer_election,
     ("adjacency_modeler", "adjacency_check"): adjacency_check,
+    ("adjacency_modeler", "modeling_compare"): modeling_compare,
     ("offer_builder", "launch_kit"): launch_kit,
     ("campaign_planner", "campaign_plan"): campaign_plan,
     ("route_scout", "saturation_check"): saturation_check,

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 24 – modelagem prática]
+- Ferramenta `modeling_compare` (Adjacency Modeler): compara 2 a 5 ideias de modelagem pelas perguntas da etapa 8, descarta cópia, distantes e sem necessidade, ordena por status, procura medida e fidelidade, devolve plano B, pedido de palavras-chave e registra a escolha humana com justificativa.
+- `adjacency_check` aceita `final_check` (checagem final da etapa 12).
+- `docs/LOW-TICKET.md`: as 12 etapas da aula Módulo 3, Aula 2 e o exemplo multímetro → alicate amperímetro. Testes: +8.
+
 ## [Fase 23 – o CEO roda a mineração low ticket]
 - Roteiro `low_ticket_mining`: mineração (aprovação obrigatória, `spend_money`) → concepção de cada candidata → triagem → eleição sugerida. `POST /ceo/plan` aceita `params` (`terms`, `candidates` 2–5, `country`); `/ceo/pipelines` informa os parâmetros.
 - `concept_extraction` aceita `mining_task_id` + `candidate` (pula candidata sem página https); `offer_triage` aceita `extraction_task_id` (pulada vira DESCARTAR).
