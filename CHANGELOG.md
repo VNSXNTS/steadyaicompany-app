@@ -1,5 +1,11 @@
 # Changelog
 
+## [Fase 22 – escolha da oferta e modelagem por adjacência]
+- `offer_triage` aceita (opcional) `product_checks` (4 perguntas do produto da Aula 3 do Módulo 2), `persona_level` e `demand` (procura medida). Algum "não" ou persona `avancado` impede MANTER.
+- `offer_election`: perguntas do produto entram na ordem; desempate pelo gasto estimado por dia antes das visualizações; resultado lista os 10 critérios da aula.
+- `adjacency_check` aceita (opcional) `proximity` (teste de proximidade) e `core_kept` (núcleo que fica) e devolve `ideas_prompt` para levantar 5 concepções vizinhas.
+- `docs/LOW-TICKET.md`: campos novos, regras e referência das duas aulas com os exemplos. Testes: +14 (`test_fase22_escolha_modelagem.py`).
+
 ## [Fase 21 – coleta automática]
 - `app/services/connectors.py`: YouTube Data API (chave no cabeçalho, teto diário de unidades reservado antes da chamada), Apify (bloqueado com orçamento 0; pior caso por execução reservado antes; token só no cabeçalho) e leitura de página (só https público, sem rede interna, até 2 MB, texto sem scripts).
 - Ferramentas novas: `market_hunter / ad_library_mining`, `concept_analyst / concept_extraction` (Ollama local), `need_validator / youtube_demand`. `offer_triage` aceita `signals.views_unavailable`.

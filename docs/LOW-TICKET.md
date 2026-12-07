@@ -116,6 +116,25 @@ Concepção (usada por todas): objeto com `nicho`, `subnicho`, `persona`, `dor`,
               "demand_source": "busca no YouTube", "demand_views": 3200000, "seasonal_date": "2027-10-12"}}
 ```
 
+### Campos da Fase 22 (opcionais)
+
+Na triagem (Módulo 2, Aula 3: perguntas do produto, nível da persona e procura):
+```json
+{"tool": "offer_triage", "offer": {"...": "...",
+  "product_checks": {"pronto_pratico_rapido": true, "visual_consultavel_ferramental": true,
+                     "facil_de_demonstrar": true, "tarefa_especifica": true},
+  "persona_level": "intermediario",
+  "demand": {"source": "YouTube: como usar multímetro", "views": 5800000}}}
+```
+Na adjacência (Módulo 3, Aula 1: teste de proximidade e núcleo que fica):
+```json
+{"tool": "adjacency_check", "means": "especificacao", "reference_concept": {"...": "..."}, "new_concept": {"...": "..."},
+ "proximity": {"situacao_parecida": true, "uso_semelhante": true, "mesmo_mecanismo_resolve": true},
+ "core_kept": {"logica_de_compra": true, "principio_da_solucao": true, "tipo_de_ajuda": true, "forma_de_uso": true}}
+```
+O resultado da adjacência traz `ideas_prompt`: o pedido pronto para o assistente de IA levantar 5 concepções vizinhas
+(você avalia cada uma com o teste de proximidade antes de aceitar).
+
 ## Regras de decisão
 
 **Triagem**
@@ -123,15 +142,19 @@ Concepção (usada por todas): objeto com `nicho`, `subnicho`, `persona`, `dor`,
   fraca (7+ dias no ar com até 1.000 visualizações e 1 anúncio, o exemplo do curso).
 - MANTER: concepção completa, as 10 características e os 4 sinais no corte (10 mil+ visualizações, 7+ dias,
   5+ anúncios, página ativa). Sinal não informado conta como não atingido.
+- MANTER também exige, quando informados, as 4 perguntas do produto com "sim" e persona que não seja `avancado`
+  (quem já domina o assunto não compra guia de consulta). `demand` só fica registrado; não muda o veredito.
 - INVESTIGAR: o resto.
 - Estimativa = visualizações ÷ 1.000 × R$ 30. Serve só para comparar candidatas.
 
-**Eleição:** ordena por veredito, depois características, concepção completa, sinais e, só no desempate,
-visualizações. Ofertas descartadas não podem ser escolhidas. Sem justificativa, a escolha é recusada.
+**Eleição:** ordena por veredito, depois características, concepção completa, perguntas do produto, sinais e, só no
+desempate, gasto estimado por dia e por fim visualizações (o curso escolheu o Multímetro, que gastava mais por dia,
+entre duas concepções fortes). O resultado lista os 10 critérios de comparação da aula. Ofertas descartadas não podem ser escolhidas. Sem justificativa, a escolha é recusada.
 
 **Adjacência:** compara os textos (sem diferença de maiúsculas, acentos e espaços). Nada mudou → `copia`.
 Nicho, persona, dor e mecanismo mudaram juntos → `passou_do_ponto`. Cada meio exige mudança em certos elementos e
-proíbe em outros (por exemplo, `comunicacao` não pode mudar mecanismo nem formato).
+proíbe em outros (por exemplo, `comunicacao` não pode mudar mecanismo nem formato). Se `proximity` ou `core_kept`
+vierem com algum "não", o status é `revisar`.
 
 **Kit de lançamento:** exatamente 4 bônus diferentes; garantia de pelo menos 7 dias (CDC, art. 49).
 
@@ -155,3 +178,33 @@ sem evidência de procura ou com menos de 14 dias até a data sazonal (heurísti
 - Os kits são texto para você colar no assistente de IA e nas plataformas. Material, copy, mockups e anúncios
   gerados a partir deles precisam de revisão humana.
 - Publicar página, ativar checkout, definir preço, criar campanha e gastar exigem a sua aprovação.
+
+## Referência das aulas (Fase 22)
+
+**Módulo 2, Aula 3 — escolha da melhor oferta.** Escolha uma das 5 candidatas com lógica, não com gosto, e registre a
+justificativa. Para cada uma: abra a página e os criativos, envie a página ao agente de concepção, compare a resposta com
+a oferta original e pergunte se tudo combina. Perguntas do produto: é pronto, prático e rápido? visual, consultável e
+ferramental? fácil de demonstrar no criativo (dá para imprimir e mostrar)? resolve uma tarefa específica? Depois, no
+criativo mais visto: visualizações, data e tempo no ar, anúncios e criativos ativos, repetição e continuidade, página
+ativa e a conta do CPM de referência (total e por dia). Confira também a persona (iniciante ou intermediária, não quem já
+sabe tudo) e a procura no YouTube.
+Exemplos da aula: Tranças Nagô (catálogo de 20 modelos com passo a passo; 55 mil visualizações de 16 a 29/09 ≈ R$ 1.650
+e cerca de R$ 118/dia; página com anúncios de 72, 56 e 35 dias e 14 ativos, um criado 7 dias antes) passou em tudo;
+Osciloscópio (29 mil em 59 dias ≈ R$ 870) tem concepção forte, mas tração menor; o eleito foi o Multímetro na Prática
+(172 mil em 9 dias ≈ R$ 5.160, cerca de R$ 573/dia pela conta; vídeos "como usar multímetro" com 3,8 e 5,8 milhões de
+visualizações).
+
+**Módulo 3, Aula 1 — modelagem.** Modelar é partir de uma concepção que já funciona, entender a lógica e criar a sua
+versão: reduz o risco, dá clareza de estrutura e acelera. Mude com propósito, mantenha só a lógica útil e a coerência
+entre público, dor, solução e formato, com identidade própria. Não é modelagem: copiar ou clonar, trocar nome ou capa,
+repetir a oferta, só somar bônus ou aumentar o número de entregáveis. Os 4 meios, no exemplo do guia de osciloscópio:
+1 comunicação (o mesmo guia falando com o dono da oficina: "faça toda a equipe analisar o sinal do mesmo jeito");
+2 formato (em vez de procurar a ficha no PDF, digita o sensor num site e a ficha aparece); 3 mecanismo (em vez de
+comparar sozinho, envia a captura e a ferramenta marca o trecho diferente e sugere os próximos testes); 4 nicho ou
+aplicação (a mesma lógica de consulta rápida no guia visual de colorimetria).
+Adjacência: ponto de partida (persona, situação, dor, desejo, mecanismo, formato e momento de uso); núcleo que fica
+(lógica de compra, princípio da solução, tipo de ajuda, forma de uso); o que pode mudar (ferramenta, aplicação, subnicho,
+persona, dor específica, resultado, comunicação); busque onde a mesma dificuldade aparece, peça 5 vizinhos à IA e aplique
+o teste de proximidade. Sem vizinho, especifique (multímetro geral → multímetro para ar-condicionado e refrigeração).
+Adjacente: paquímetro → micrômetro; ar-condicionado split → lavadoras. Distante (não faça): ar-condicionado → folhas de
+tomate.

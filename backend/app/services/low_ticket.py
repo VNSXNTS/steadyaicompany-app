@@ -42,6 +42,14 @@ CPM_REFERENCE_CENTS = 3000  # R$ 30 por mil visualizações: estimativa para com
 # Exemplo de descarte do curso: ~1 mil visualizações em 10 dias com 1 anúncio.
 WEAK_VIEWS, WEAK_ADS = 1_000, 1
 VERDICTS = ("MANTER", "INVESTIGAR", "DESCARTAR")
+# Perguntas do produto na escolha da oferta (Módulo 2, Aula 3). Opcionais na triagem; quando informadas, valem.
+PRODUCT_CHECKS = ("pronto_pratico_rapido", "visual_consultavel_ferramental", "facil_de_demonstrar", "tarefa_especifica")
+PERSONA_LEVELS = ("iniciante", "intermediario", "avancado")
+# Critérios da comparação entre candidatas (Módulo 2, Aula 3), na ordem em que o curso os lista.
+ELECTION_CRITERIA = ("clareza da concepção", "necessidade real", "facilidade de entender o que é vendido",
+                     "formato do produto", "utilidade prática", "facilidade de demonstrar no anúncio",
+                     "visualizações", "tempo no ar", "quantidade e continuidade dos anúncios",
+                     "estimativa com CPM de referência de R$ 30")
 MEANS = ("comunicacao", "formato", "mecanismo", "nicho", "especificacao")
 ANGLES = ("dor", "desejo", "resultado")
 MIN_GUARANTEE_DAYS = 7  # direito de arrependimento (CDC, art. 49)
@@ -150,6 +158,24 @@ def offer_triage(db: Session, task: Task) -> dict:
     if views_unavailable and views is not None:
         raise ToolError("signals.views_unavailable=true não combina com signals.views informado")
 
+    pchecks = offer.get("product_checks")
+    if pchecks is not None:
+        if not isinstance(pchecks, dict):
+            raise ToolError(f"offer.product_checks deve ser objeto com {', '.join(PRODUCT_CHECKS)}")
+        for k in PRODUCT_CHECKS:
+            if not isinstance(pchecks.get(k), bool):
+                raise ToolError(f"offer.product_checks.{k} deve ser true ou false")
+    product_failed = [k for k in PRODUCT_CHECKS if pchecks is not None and not pchecks[k]]
+    level = offer.get("persona_level")
+    if level is not None and level not in PERSONA_LEVELS:
+        raise ToolError(f"offer.persona_level deve ser um de {', '.join(PERSONA_LEVELS)}")
+    demand = offer.get("demand")
+    demand_views = None
+    if demand is not None:
+        if not isinstance(demand, dict) or not _text(demand.get("source")):
+            raise ToolError("offer.demand deve ter source (onde pesquisou) e views (soma das visualizações)")
+        demand_views = _opt_int(demand.get("views"), "demand.views")
+
     checklist = {
         "concepcao_clara": not missing,
         "dez_caracteristicas": not chars_missing,
@@ -182,10 +208,15 @@ def offer_triage(db: Session, task: Task) -> dict:
         reasons.append(f"Tração fraca: até {WEAK_VIEWS} visualizações e {WEAK_ADS} anúncio após {days} dias")
     if unknown:
         reasons.append(f"Sinais não informados: {', '.join(unknown)}")
+    if product_failed:
+        reasons.append(f"Produto não passou em: {', '.join(product_failed)}")
+    if level == "avancado":
+        reasons.append("Persona avançada: quem já domina o assunto não compra guia de consulta (o curso mira "
+                       "iniciante e intermediário)")
 
     if len(missing) >= 3 or len(chars_missing) >= 4 or page_active is False or weak:
         verdict = "DESCARTAR"
-    elif not missing and not chars_missing and signals_pass:
+    elif not missing and not chars_missing and signals_pass and not product_failed and level != "avancado":
         verdict = "MANTER"
     else:
         verdict = "INVESTIGAR"
@@ -196,6 +227,8 @@ def offer_triage(db: Session, task: Task) -> dict:
                        "checklist": checklist, "signals": {"views": views, "days_active": days, "ads_count": ads,
                                                            "page_active": page_active},
                        "estimated_spend_cents": estimate, "estimated_spend_per_day_cents": per_day,
+                       "product_checks": pchecks, "product_failed": product_failed, "persona_level": level,
+                       "demand": ({"source": _text(demand["source"]), "views": demand_views} if demand else None),
                        "ad_url": _text(offer.get("ad_url")), "page_url": _text(offer.get("page_url"))},
             "notes": ["Baseado só no que foi informado na tarefa; nada foi coletado nem conferido na internet.",
                       f"Estimativa = visualizações ÷ 1.000 × R$ {CPM_REFERENCE_CENTS // 100} (CPM de referência do "
@@ -223,11 +256,16 @@ def offer_election(db: Session, task: Task) -> dict:
         rows.append({"task_id": t.id, "name": r["name"], "verdict": r["verdict"],
                      "characteristics_count": r["characteristics_count"],
                      "missing_elements": len(r["missing_elements"]), "signals_passed": passed,
+                     "product_failed": len(r.get("product_failed") or []),
+                     "spend_per_day_cents": r.get("estimated_spend_per_day_cents"),
                      "views": r["signals"]["views"]})
-    # Ordem: veredito > características > concepção completa > sinais > visualizações (só desempate).
+    # Ordem: veredito > características > concepção completa > produto > sinais > gasto estimado por dia >
+    # visualizações. Tração só desempata: no curso o Multímetro venceu o Osciloscópio (ambos com concepção forte)
+    # pelo ritmo de gasto estimado, não pela visualização sozinha.
     rank = {"MANTER": 0, "INVESTIGAR": 1, "DESCARTAR": 2}
     ranked = sorted(rows, key=lambda r: (rank[r["verdict"]], -r["characteristics_count"], r["missing_elements"],
-                                         -r["signals_passed"], -(r["views"] or 0)))
+                                         r["product_failed"], -r["signals_passed"],
+                                         -(r["spend_per_day_cents"] or 0), -(r["views"] or 0)))
     eligible = [r for r in ranked if r["verdict"] != "DESCARTAR"]
     suggested = eligible[0] if eligible else None
     notes = ["A ordem não usa só visualizações: veredito, características e concepção vêm antes (curso, Módulo 2, "
@@ -250,7 +288,8 @@ def offer_election(db: Session, task: Task) -> dict:
             notes.append(f"Escolha diferente da indicada ({suggested['name']}); a justificativa fica registrada.")
     else:
         notes.append("Nenhuma escolha registrada: informe chosen_task_id e justification para fechar a etapa.")
-    return {"result": {"ranking": ranked, "suggested": suggested, "decision": decision},
+    return {"result": {"ranking": ranked, "suggested": suggested, "decision": decision,
+                       "criteria": list(ELECTION_CRITERIA)},
             "notes": notes, "files": []}
 
 
@@ -265,6 +304,28 @@ MEANS_RULES = {
 }
 # Público, problema e solução trocados juntos = outra concepção, não modelagem por adjacência.
 TOO_FAR = {"nicho", "persona", "dor", "mecanismo"}
+# Teste de proximidade e núcleo que permanece (Módulo 3, Aula 1, modelagem por adjacência). Opcionais.
+PROXIMITY = ("situacao_parecida", "uso_semelhante", "mesmo_mecanismo_resolve")
+CORE = ("logica_de_compra", "principio_da_solucao", "tipo_de_ajuda", "forma_de_uso")
+
+
+def _bool_map(obj, keys, label):
+    if obj is None:
+        return None
+    if not isinstance(obj, dict) or any(not isinstance(obj.get(k), bool) for k in keys):
+        raise ToolError(f"{label} deve ter true/false para {', '.join(keys)}")
+    return {k: obj[k] for k in keys}
+
+
+def adjacent_ideas_prompt(c: dict) -> str:
+    """Pedido para o assistente de IA levantar 5 concepções vizinhas (a avaliação continua sendo sua)."""
+    return ("Esta concepção de produto low ticket está vendendo:\n"
+            + "\n".join(f"- {k.replace('_', ' ')}: {c[k]}" for k in CONCEPT_ELEMENTS)
+            + "\n\nMe dê 5 ideias de concepções próximas que mantenham a mesma lógica de compra, o mesmo princípio de "
+              "solução e a mesma forma prática de uso. Mude só uma coisa por ideia (ferramenta, aplicação, subnicho, "
+              "persona, dor específica, resultado ou comunicação). Não leve para um mercado distante e não repita a "
+              "mesma oferta. Para cada ideia, diga o que mudou e responda: a situação é parecida? o uso é semelhante? "
+              "o mesmo mecanismo ainda resolve?")
 
 
 def adjacency_check(db: Session, task: Task) -> dict:
@@ -292,10 +353,18 @@ def adjacency_check(db: Session, task: Task) -> dict:
     if broken:
         issues.append(f"No meio '{means}' estes elementos deveriam ficar iguais e mudaram: {', '.join(broken)}")
 
+    prox = _bool_map(i.get("proximity"), PROXIMITY, "input.proximity")
+    core = _bool_map(i.get("core_kept"), CORE, "input.core_kept")
+    if prox and not all(prox.values()):
+        issues.append("Teste de proximidade falhou: " + ", ".join(k for k, v in prox.items() if not v))
+    if core and not all(core.values()):
+        issues.append("O núcleo mudou (deveria ficar): " + ", ".join(k for k, v in core.items() if not v))
+
     status = "aprovada" if not issues else ("passou_do_ponto" if TOO_FAR <= set(changed) else
                                             "copia" if not changed else "revisar")
     return {"result": {"status": status, "means": means, "changed": changed, "kept": kept, "issues": issues,
-                       "distance": len(changed)},
+                       "distance": len(changed), "proximity": prox, "core_kept": core,
+                       "ideas_prompt": adjacent_ideas_prompt(ref)},
             "notes": ["A comparação é por texto: palavras diferentes contam como mudança mesmo com o mesmo sentido; "
                       "confira os elementos marcados.",
                       "O teste não diz se existe demanda para a nova concepção. Plano B do curso: se não achar um "
