@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 23 – o CEO roda a mineração low ticket]
+- Roteiro `low_ticket_mining`: mineração (aprovação obrigatória, `spend_money`) → concepção de cada candidata → triagem → eleição sugerida. `POST /ceo/plan` aceita `params` (`terms`, `candidates` 2–5, `country`); `/ceo/pipelines` informa os parâmetros.
+- `concept_extraction` aceita `mining_task_id` + `candidate` (pula candidata sem página https); `offer_triage` aceita `extraction_task_id` (pulada vira DESCARTAR).
+- Painel: campo "Termos de busca" quando o roteiro pede. Testes: +16 no backend, +1 no painel.
+
 ## [Fase 22 – escolha da oferta e modelagem por adjacência]
 - `offer_triage` aceita (opcional) `product_checks` (4 perguntas do produto da Aula 3 do Módulo 2), `persona_level` e `demand` (procura medida). Algum "não" ou persona `avancado` impede MANTER.
 - `offer_election`: perguntas do produto entram na ordem; desempate pelo gasto estimado por dia antes das visualizações; resultado lista os 10 critérios da aula.

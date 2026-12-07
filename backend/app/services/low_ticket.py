@@ -124,9 +124,27 @@ def _concept_md(c: dict) -> str:
 
 
 # ------------------------------------------------------------------------------- concept_analyst
+def completed_output(db: Session, task_id, tool: str, label: str) -> dict:
+    """Saída de uma tarefa concluída da ferramenta indicada (usado quando o CEO encadeia as etapas)."""
+    t = db.get(Task, task_id) if isinstance(task_id, int) and not isinstance(task_id, bool) else None
+    if t is None or t.status != TaskStatus.COMPLETED or (t.output or {}).get("tool") != tool:
+        raise ToolError(f"{label}: a tarefa {task_id!r} não é uma {tool} concluída")
+    return t.output["result"]
+
+
+def _offer_from_extraction(db: Session, task_id) -> dict:
+    r = completed_output(db, task_id, "concept_extraction", "extraction_task_id")
+    if r.get("skipped"):  # candidata sem página https: vai à triagem vazia e é descartada, sem travar a eleição
+        return {"name": r.get("name") or "Candidata sem página", "concept": {k: "" for k in CONCEPT_ELEMENTS},
+                "characteristics": {k: False for k in CHARACTERISTICS}, "signals": {}}
+    return r["offer"]
+
+
 def offer_triage(db: Session, task: Task) -> dict:
     """Concept Analyst: triagem de uma oferta minerada (9 elementos, 10 características, sinais e CPM de referência)."""
-    offer = _input(task).get("offer")
+    i = _input(task)
+    offer = (_offer_from_extraction(db, i["extraction_task_id"]) if i.get("extraction_task_id") is not None
+             else i.get("offer"))
     if not isinstance(offer, dict) or not _text(offer.get("name")):
         raise ToolError("Informe input.offer com name, concept, characteristics e signals")
     concept = _concept(offer.get("concept"), "offer.concept")

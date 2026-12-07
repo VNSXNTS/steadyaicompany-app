@@ -17,6 +17,7 @@ const task = (o = {}) => ({ id: 7, agent_key: "product_creator", department: "pr
 const pipelines = [
   { key: "new_product", label: "Novo produto", uses_tools: false, steps: [{ agent_key: "growth_strategist", risky: true }] },
   { key: "steady_payoff_build", label: "Steady Payoff", uses_tools: true, steps: [{ agent_key: "cfo", risky: false }] },
+  { key: "low_ticket_mining", label: "Low ticket", uses_tools: true, steps: [{ agent_key: "market_hunter", risky: true }], params: ["terms"] },
 ];
 
 describe("Tarefas", () => {
@@ -41,6 +42,25 @@ describe("Tarefas", () => {
     await waitFor(() => {
       const call = fetch.mock.calls.find((c) => String(c[0]).includes("/ceo/plan"))!;
       expect(JSON.parse(call[1]!.body as string)).toEqual({ goal: "planilha de dívidas", pipeline: "steady_payoff_build" });
+    });
+  });
+});
+
+describe("Tarefas: roteiro com termos", () => {
+  it("pede os termos só no roteiro de mineração e envia em params", async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => Promise.resolve(
+      url.includes("/ceo/pipelines") ? json(pipelines) : url.includes("/ceo/plan") && init?.method === "POST" ? json([task()], 201) : json([])));
+    vi.stubGlobal("fetch", fetch);
+    wrap(<Tasks params={new URLSearchParams()} />);
+    await screen.findByText(/etapa de risco/);
+    expect(screen.queryByLabelText(/Termos de busca/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(await screen.findByLabelText(/Roteiro/), "low_ticket_mining");
+    await userEvent.type(screen.getByLabelText(/Objetivo/), "guias visuais");
+    await userEvent.type(screen.getByLabelText(/Termos de busca/), "guia visual, mapa visual ,");
+    await userEvent.click(screen.getByRole("button", { name: /criar plano/i }));
+    await waitFor(() => {
+      const call = fetch.mock.calls.find((c) => String(c[0]).includes("/ceo/plan"))!;
+      expect(JSON.parse(call[1]!.body as string)).toEqual({ goal: "guias visuais", pipeline: "low_ticket_mining", params: { terms: ["guia visual", "mapa visual"] } });
     });
   });
 });

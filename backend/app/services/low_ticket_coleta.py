@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.models.entities import Task
 from app.services import connectors, costs
 from app.services.llm import LLMProvider, OllamaProvider
-from app.services.low_ticket import CHARACTERISTICS, CONCEPT_ELEMENTS, _input, _text
+from app.services.low_ticket import CHARACTERISTICS, CONCEPT_ELEMENTS, _input, _text, completed_output
 from app.services.tool_base import ToolError
 
 MAX_TERMS = 6
@@ -142,6 +142,19 @@ def _parse_json(raw: str) -> dict:
 def concept_extraction(db: Session, task: Task) -> dict:
     """Concept Analyst: lê a página de vendas e preenche os 9 elementos e as 10 características com o Ollama local."""
     i = _input(task)
+    if i.get("mining_task_id") is not None:  # etapa encadeada pelo CEO: pega a candidata da mineração
+        cands = completed_output(db, i["mining_task_id"], "ad_library_mining", "mining_task_id")["candidates"]
+        k = i.get("candidate")
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ToolError("candidate deve ser o índice (0, 1, 2...) da candidata na mineração")
+        cand = cands[k]["offer"] if k < len(cands) else None
+        if cand is None or not _text(cand.get("page_url")).startswith("https://"):
+            name = cand.get("name") if cand else None
+            return {"result": {"skipped": True, "name": name, "offer": None},
+                    "notes": [f"Candidata {k + 1} sem página de vendas https (ou a mineração trouxe menos "
+                              "candidatas): pulada; a triagem vai descartá-la."], "files": []}
+        i = {**i, "page_url": cand["page_url"], "offer_name": cand.get("name"), "ad_url": cand.get("ad_url"),
+             "signals": cand.get("signals")}
     url = _text(i.get("page_url"))
     if not url:
         raise ToolError("Informe input.page_url (https://)")

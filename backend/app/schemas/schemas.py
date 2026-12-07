@@ -55,6 +55,7 @@ class GoalIn(BaseModel):
     goal: str = Field(min_length=3, max_length=500)
     pipeline: str = "new_product"
     priority: int = Field(default=3, ge=1, le=5)
+    params: dict | None = None  # parâmetros do roteiro (ex.: low_ticket_mining pede terms)
 
 
 class ApprovalOut(BaseModel):

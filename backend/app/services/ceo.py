@@ -53,26 +53,80 @@ STEADY_PAYOFF_RELEASE_PIPELINE = [
       "xlsx_review_task_id": "$step:2", "pdf_review_task_id": "$step:3"}),
 ]
 
+
+def low_ticket_mining_pipeline(n: int = 3) -> list:
+    """Fase 23: mineração → concepção de cada candidata (Ollama) → triagem → eleição sugerida.
+
+    A mineração gasta crédito do Apify, então é marcada como `spend_money` e espera a sua aprovação. A escolha final
+    (chosen_task_id + justification) continua sendo sua: o roteiro só deixa a eleição com a sugestão.
+    """
+    steps = [("market_hunter", "Minerar ofertas na Biblioteca de Anúncios para: {goal}", [], "spend_money",
+              {"tool": "ad_library_mining", "terms": "$param:terms", "country": "$param:country", "top": n})]
+    for k in range(n):
+        steps.append(("concept_analyst", f"Ler a página da candidata {k + 1} e preencher a concepção para: {{goal}}",
+                      [0], None, {"tool": "concept_extraction", "mining_task_id": "$step:0", "candidate": k}))
+    for k in range(n):
+        steps.append(("concept_analyst", f"Triagem da candidata {k + 1} para: {{goal}}", [1 + k], None,
+                      {"tool": "offer_triage", "extraction_task_id": f"$step:{1 + k}"}))
+    steps.append(("concept_analyst", "Comparar as triagens e sugerir uma oferta para: {goal}",
+                  list(range(1 + n, 1 + 2 * n)), None,
+                  {"tool": "offer_election", "triage_task_ids": [f"$step:{1 + n + k}" for k in range(n)]}))
+    return steps
+
+
+PIPELINE_PARAMS = {"low_ticket_mining": ("terms",)}
+
 PIPELINES = {"new_product": NEW_PRODUCT_PIPELINE, "steady_payoff_build": STEADY_PAYOFF_BUILD_PIPELINE,
-             "steady_payoff_release": STEADY_PAYOFF_RELEASE_PIPELINE}
+             "steady_payoff_release": STEADY_PAYOFF_RELEASE_PIPELINE,
+             "low_ticket_mining": low_ticket_mining_pipeline(3)}
 PIPELINE_LABELS = {
     "new_product": "Novo produto (agentes com IA; a última etapa, anúncio pago, para e pede sua aprovação)",
     "steady_payoff_build": "Steady Payoff: gerar e revisar a planilha (ferramentas, sem IA, sem custo, sem risco)",
     "steady_payoff_release": "Steady Payoff: planilha + guia PDF, duas revisões e pacote de entrega (ferramentas, "
                              "sem IA, sem custo, sem risco)",
+    "low_ticket_mining": "Low ticket: minerar, ler as páginas, triar e sugerir uma oferta (a mineração gasta "
+                         "crédito do Apify e pede sua aprovação; a escolha final é sua)",
 }
 
 
-def plan_goal(db: Session, goal: str, pipeline: str = "new_product", priority: int = 3) -> list[Task]:
+def _params_for(pipeline: str, params: dict | None) -> tuple[list, dict]:
+    params = dict(params or {})
+    if pipeline != "low_ticket_mining":
+        return PIPELINES[pipeline], params
+    terms = params.get("terms")
+    if (not isinstance(terms, list) or not 1 <= len(terms) <= 6
+            or any(not isinstance(t, str) or not t.strip() for t in terms)):
+        raise TaskError("Informe params.terms: de 1 a 6 termos de busca")
+    n = params.get("candidates", 3)
+    if isinstance(n, bool) or not isinstance(n, int) or not 2 <= n <= 5:
+        raise TaskError("params.candidates deve ser inteiro de 2 a 5")
+    country = params.get("country", "BR")
+    if not isinstance(country, str) or len(country) != 2 or not country.isupper():
+        raise TaskError("params.country deve ter 2 letras maiúsculas (ex.: BR)")
+    return low_ticket_mining_pipeline(n), {"terms": [t.strip() for t in terms], "country": country}
+
+
+def _resolve(v, created: list, params: dict):
+    if isinstance(v, list):
+        return [_resolve(x, created, params) for x in v]
+    if isinstance(v, str) and v.startswith("$step:"):
+        return created[int(v.split(":")[1])].id
+    if isinstance(v, str) and v.startswith("$param:"):
+        return params[v.split(":")[1]]
+    return v
+
+
+def plan_goal(db: Session, goal: str, pipeline: str = "new_product", priority: int = 3,
+              params: dict | None = None) -> list[Task]:
     if pipeline not in PIPELINES:
         raise TaskError(f"Roteiro desconhecido: {pipeline}")
     if not goal.strip():
         raise TaskError("O objetivo não pode ser vazio")
+    steps, params = _params_for(pipeline, params)
     created: list[Task] = []
-    for step in PIPELINES[pipeline]:
+    for step in steps:
         agent_key, template, dep_idx, action = step[:4]
-        extra = {k: (created[int(v.split(":")[1])].id if isinstance(v, str) and v.startswith("$step:") else v)
-                 for k, v in (step[4] if len(step) > 4 else {}).items()}
+        extra = {k: _resolve(v, created, params) for k, v in (step[4] if len(step) > 4 else {}).items()}
         task = create_task(
             db, agent_key, template.format(goal=goal.strip()),
             priority=priority, action=action,

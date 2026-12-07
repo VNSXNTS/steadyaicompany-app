@@ -52,7 +52,8 @@ def get_agent_tools():
 def get_pipelines():
     return [{"key": k, "label": ceo.PIPELINE_LABELS.get(k, k),
              "steps": [{"agent_key": st[0], "risky": policy.is_risky(st[3])} for st in steps],
-             "uses_tools": any(len(st) > 4 and "tool" in st[4] for st in steps)}
+             "uses_tools": any(len(st) > 4 and "tool" in st[4] for st in steps),
+             "params": list(ceo.PIPELINE_PARAMS.get(k, ()))}
             for k, steps in ceo.PIPELINES.items()]
 
 
@@ -176,7 +177,7 @@ def cancel_task(task_id: int, db: Session = Depends(get_db)):
 @router.post("/ceo/plan", response_model=list[s.TaskOut], status_code=201)
 def ceo_plan(body: s.GoalIn, db: Session = Depends(get_db)):
     try:
-        return ceo.plan_goal(db, body.goal, body.pipeline, body.priority)
+        return ceo.plan_goal(db, body.goal, body.pipeline, body.priority, body.params)
     except TaskError as e:
         _bad(e)
 

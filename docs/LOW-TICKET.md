@@ -55,6 +55,25 @@ O `result.offer` dessa tarefa vai direto em `offer_triage` (confira `page_active
 ```
 O `result.evidence` vai em `real_need_check`.
 
+## O CEO roda a sequência (Fase 23)
+
+Roteiro `low_ticket_mining` (painel: Tarefas → Roteiro → "Low ticket: minerar…", com o campo de termos; ou API):
+```json
+POST /ceo/plan {"goal": "guias visuais para técnicos", "pipeline": "low_ticket_mining",
+                "params": {"terms": ["guia visual", "mapa visual"], "candidates": 3, "country": "BR"}}
+```
+Cria 1 + 2N + 1 tarefas (N = `candidates`, de 2 a 5; termos de 1 a 6):
+1. Market Hunter `ad_library_mining` — marcada `spend_money`: fica em "Aguardando aprovação" porque gasta crédito do
+   Apify. Rejeitar cancela e nada mais roda.
+2. Concept Analyst `concept_extraction` para cada candidata (lê a página e pede a concepção ao Ollama local).
+   Candidata sem página https, ou a mineração trouxe menos que N, é pulada sem chamar o modelo.
+3. Concept Analyst `offer_triage` de cada uma (pulada = DESCARTAR). Como a Biblioteca não mostra visualizações nem se a
+   página está ativa, as boas ficam em INVESTIGAR: confira a página e os números antes de decidir.
+4. Concept Analyst `offer_election` com a sugestão. A escolha final continua sua: crie uma tarefa `offer_election`
+   com `chosen_task_id` e `justification`.
+
+Se o Ollama estiver desligado, a etapa de concepção falha e as seguintes daquela candidata ficam esperando.
+
 ## Ordem de uso
 
 1. Minere ofertas (fora do sistema, ou com a skill `/escala`). Para uma ideia sua, passe antes em

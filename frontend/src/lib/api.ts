@@ -21,7 +21,7 @@ export type TaskOutput = {
   tool?: string; result?: Record<string, unknown>; notes?: string[]; files?: TaskFile[];
 };
 export type ToolInfo = { agent_key: string; tool: string; summary: string };
-export type Pipeline = { key: string; label: string; uses_tools: boolean; steps: { agent_key: string; risky: boolean }[] };
+export type Pipeline = { key: string; label: string; uses_tools: boolean; steps: { agent_key: string; risky: boolean }[]; params?: string[] };
 export type AgentMessage = {
   id: number; created_at: string; kind: string; from_agent: string; to_agent: string; subject: string; body: string;
   task_id: number | null; handoff_task_id: number | null; parent_id: number | null; hop: number;

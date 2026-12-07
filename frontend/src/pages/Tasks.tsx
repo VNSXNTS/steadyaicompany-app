@@ -64,15 +64,20 @@ export function Tasks({ params }: { params: URLSearchParams }) {
   const [pipeline, setPipeline] = useState("new_product");
   const chosen = pipelines.data?.find((p) => p.key === pipeline);
   const [goal, setGoal] = useState("");
+  const [terms, setTerms] = useState("");
   const [busy, setBusy] = useState(false);
+  const needsTerms = chosen?.params?.includes("terms") ?? false;
 
   async function plan(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const t = await api.post<Task[]>("/ceo/plan", { goal, pipeline });
+      const body = needsTerms
+        ? { goal, pipeline, params: { terms: terms.split(",").map((x) => x.trim()).filter(Boolean) } }
+        : { goal, pipeline };
+      const t = await api.post<Task[]>("/ceo/plan", body);
       toast(`O CEO criou ${t.length} tarefas.`);
-      setGoal(""); list.reload();
+      setGoal(""); setTerms(""); list.reload();
     } catch (err) { toast((err as Error).message, "erro"); }
     finally { setBusy(false); }
   }
@@ -96,6 +101,7 @@ export function Tasks({ params }: { params: URLSearchParams }) {
           <select className="input" value={pipeline} onChange={(e) => setPipeline(e.target.value)} disabled={!pipelines.data}>
             {(pipelines.data ?? [{ key: "new_product", label: "Novo produto" } as Pipeline]).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select></Field></div>
+        {needsTerms && <div className="min-w-64 max-w-md"><Field label="Termos de busca (separados por vírgula)"><input className="input" value={terms} onChange={(e) => setTerms(e.target.value)} placeholder="Ex.: guia visual, mapa visual, pdf pronto" required /></Field></div>}
         <button className="btn" disabled={busy}>Criar plano</button>
       </form>
       {pipelines.error && <ErrorNote message={pipelines.error} onRetry={pipelines.reload} />}
