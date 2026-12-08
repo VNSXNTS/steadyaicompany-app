@@ -172,6 +172,28 @@ def test_no_default_password_without_owner_env(monkeypatch, db):
     assert db.query(User).count() == 0
 
 
+def test_password_can_leave_env_after_account_exists(monkeypatch, db):
+    """Depois do primeiro início, a senha sai do .env e o servidor continua subindo (caso real no Windows)."""
+    from app.services.auth import hash_password
+    db.query(User).delete()
+    db.add(User(email="dono@example.com", password_hash=hash_password("senha-de-teste-123")))
+    db.commit()
+    monkeypatch.setenv("OWNER_EMAIL", "dono@example.com")
+    monkeypatch.setenv("OWNER_PASSWORD", "")
+    ensure_owner_account(db)                               # não levanta
+    assert db.query(User).count() == 1
+
+
+def test_email_without_password_still_refused_before_account_exists(monkeypatch, db):
+    db.query(User).delete()
+    db.commit()
+    monkeypatch.setenv("OWNER_EMAIL", "novo@example.com")
+    monkeypatch.setenv("OWNER_PASSWORD", "")
+    with pytest.raises(ValueError, match="juntos"):
+        ensure_owner_account(db)
+    assert db.query(User).count() == 0
+
+
 # 8. senha fora dos logs --------------------------------------------------------------------------
 def test_login_password_never_appears_in_any_log(app_logs, caplog):
     from app.core.logging import JsonFormatter

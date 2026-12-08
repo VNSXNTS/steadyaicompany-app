@@ -101,8 +101,11 @@ def ensure_owner_account(db: Session) -> None:
     settings = get_settings()
     if not settings.owner_email and not settings.owner_password:
         return
+    if settings.owner_email and not settings.owner_password and db.scalar(
+            select(User).where(User.email == settings.owner_email)) is not None:
+        return  # conta já criada: a senha pode sair do .env depois do primeiro início
     if not settings.owner_email or not settings.owner_password:
-        raise ValueError("Configure OWNER_EMAIL e OWNER_PASSWORD juntos")
+        raise ValueError("Configure OWNER_EMAIL e OWNER_PASSWORD juntos (a senha só é exigida até a conta existir)")
     if "@" not in settings.owner_email or any(char.isspace() for char in settings.owner_email):
         raise ValueError("OWNER_EMAIL deve ser um endereço de e-mail válido")
     if len(settings.owner_password) < MIN_PASSWORD_LENGTH:

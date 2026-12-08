@@ -1,5 +1,12 @@
 # Changelog
 
+## [Primeiro uso real no Windows – 2026-12-08]
+- Rodado no notebook do proprietário (Windows, 4 GB): instalação, painel em `localhost:8765`, login, Ollama `qwen2.5:1.5b` respondendo (31,9 s, custo 0) e uma tarefa real do agente CEO concluída (52,7 s).
+- Corrigido: depois que a conta existe, `OWNER_PASSWORD` pode ficar vazia com `OWNER_EMAIL` preenchido; antes o servidor não subia. Antes de a conta existir, continua exigindo os dois. +2 testes.
+- Atalhos do Windows no repositório: `instalar.bat` (força o Python 3.13 normal; o `python3.13t` não tem pacotes prontos), `iniciar.bat` (porta 8765, porque a 8000 costuma estar ocupada), `trocar-senha.bat`, `testar-ollama.bat` + `backend/testar_ollama.py`.
+- Modelo padrão do Ollama: `qwen2.5:1.5b` (cabe em 4 GB; o `llama3.2` não estava instalado).
+- **Achado:** com o modelo de 1.5B e sem contexto da empresa, o CEO inventou que o Steady Payoff é uma ferramenta de investimento. Os agentes que usam IA precisam receber os dados reais do produto no pedido.
+
 ## [Fase 28 – guia do Steady Payoff redesenhado]
 - Guia PDF com capa, passos numerados, tabela Avalanche × Snowball, gráfico da renda do exemplo (3 meses mais fracos em destaque, linha de essenciais + mínimos) e quadro de números; 4 páginas em vez de 7 quase vazias.
 - Exemplo: `EXAMPLE_ESSENTIALS` 1800 → 1500. Com 1800, essenciais + mínimos passavam da média dos 3 meses mais fracos e a sobra era $0; agora $285,67 e o plano aparece no exemplo (planilha e guia usam o mesmo valor).

@@ -11,3 +11,6 @@ frontend/dist/
 # resíduo do build do TypeScript
 *.tsbuildinfo
 .coverage
+
+# Windows (instalar.bat)
+.venv313/

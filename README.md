@@ -19,6 +19,12 @@ Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000.
 
 Crie o `.env` copiando `.env.example` e preencha ao menos `OWNER_EMAIL` e `OWNER_PASSWORD` (12+ caracteres). O servidor lê o `.env` ao iniciar; variável já definida no terminal vence o arquivo, valores vazios são ignorados, e nada é registrado em log. `STEADY_SKIP_DOTENV=1` desliga a leitura.
 
+## No Windows, sem terminal
+
+Na raiz do repositório: `instalar.bat` (uma vez; usa o Python 3.13 normal, numa pasta `.venv313`), depois `iniciar.bat` (abre o painel em http://localhost:8765). `testar-ollama.bat` confere o Ollama local com uma pergunta real (custo zero). No primeiro início, `OWNER_EMAIL` e `OWNER_PASSWORD` criam a conta; depois a senha pode sair do `.env` (o servidor continua subindo) e a troca é pelo painel.
+
+Com 4 GB de memória, use `OLLAMA_MODEL=qwen2.5:1.5b` (padrão): num notebook com 4 GB, a resposta curta levou cerca de 30 s e uma tarefa de agente cerca de 50 s.
+
 ## Com Docker (PostgreSQL)
 Defina `OWNER_EMAIL`, `OWNER_PASSWORD` (mínimo 12 caracteres) e `POSTGRES_PASSWORD` no `.env` e rode `docker compose up --build`. Painel em http://localhost:8000.
 

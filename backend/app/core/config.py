@@ -76,7 +76,7 @@ def get_settings() -> Settings:
         auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() in ("1", "true", "yes"),
         llm_provider=os.getenv("LLM_PROVIDER", "mock"),
         ollama_url=os.getenv("OLLAMA_URL", "http://localhost:11434"),
-        ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"),
         max_task_attempts=int(os.getenv("MAX_TASK_ATTEMPTS", "3")),
         ai_monthly_budget_usd=float(os.getenv("AI_MONTHLY_BUDGET_USD", "0")),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", ""),
