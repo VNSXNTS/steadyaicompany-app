@@ -37,7 +37,7 @@ FIRST_ROW, LAST_ROW = 5, 19  # linhas de dívidas na aba Debts (15 vagas)
 EXAMPLE_DEBTS = [("Example card A", 3200.0, 24.99, 96.0), ("Example card B", 1450.0, 19.99, 45.0),
                  ("Example car loan", 8200.0, 7.5, 240.0)]
 EXAMPLE_INCOME = [2400.0, 3600.0, 1900.0, 3100.0, 2800.0, 2200.0]
-EXAMPLE_ESSENTIALS = 1800.0
+EXAMPLE_ESSENTIALS = 1500.0  # deixa sobra mensal no exemplo (com 1800 a sobra era $0 e o exemplo não mostrava o plano)
 
 
 from app.services.tool_base import ToolError, artifacts_dir  # noqa: E402  (reexportados: outros módulos usam agent_tools.ToolError)
@@ -526,25 +526,134 @@ def _guide_paragraphs() -> list[tuple[str, list[str]]]:
 
 def steady_payoff_guide(db: Session, task: Task) -> dict:
     """Gera o guia em PDF do Steady Payoff (inglês dos EUA), com os números do exemplo vindos do mesmo cálculo
-    independente usado para revisar a planilha. Sem depoimentos, sem promessa de resultado."""
+    independente usado para revisar a planilha. Sem depoimentos, sem promessa de resultado.
+    Layout: capa, passos numerados, tabela Avalanche x Snowball, gráfico da renda com os 3 meses mais fracos
+    destacados e quadro de números do exemplo. Só ReportLab, sem rede nem fontes externas."""
+    from reportlab.graphics.shapes import Drawing, Line, Rect, String
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
     from reportlab.lib.pagesizes import letter
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import (KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table,
+                                    TableStyle)
+
+    ink, muted, accent, soft, line = (colors.HexColor(c) for c in ("#1d2a36", "#55636f", "#1f6f5c", "#e8f2ee",
+                                                                    "#c9d3d9"))
+    body = ParagraphStyle("body", fontName="Helvetica", fontSize=11, leading=16, textColor=ink, alignment=TA_LEFT,
+                          spaceAfter=6)
+    small = ParagraphStyle("small", parent=body, fontSize=9, leading=13, textColor=muted, spaceAfter=4)
+    h1 = ParagraphStyle("h1", parent=body, fontName="Helvetica-Bold", fontSize=20, leading=25, spaceBefore=6,
+                        spaceAfter=10)
+    cell = ParagraphStyle("cell", parent=body, fontSize=10, leading=14, spaceAfter=0)
+    cell_b = ParagraphStyle("cellb", parent=cell, fontName="Helvetica-Bold")
+    e = _expected()
+    sections = dict(_guide_paragraphs())
+
+    def sec(title: str) -> list[str]:
+        return list(sections.get(title, []))  # seção ausente não quebra a geração: a revisão é que reprova
+
+    def paras(title):
+        return [Paragraph(t, body) for t in sec(title)]
+
+    def head(title):
+        return [Paragraph(title, h1)] if title in sections else []
+
+    def table(rows, widths, header=True):
+        t = Table(rows, colWidths=widths, hAlign="LEFT")
+        style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.5, line),
+                 ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                 ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8)]
+        if header:
+            style += [("BACKGROUND", (0, 0), (-1, 0), soft)]
+        t.setStyle(TableStyle(style))
+        return t
+
+    def income_chart():
+        w, h, pad = 6.5 * inch, 2.3 * inch, 28
+        d = Drawing(w, h)
+        top = max(EXAMPLE_INCOME)
+        low = set(sorted(range(len(EXAMPLE_INCOME)), key=lambda k: EXAMPLE_INCOME[k])[:3])
+        bw = (w - pad * 2) / len(EXAMPLE_INCOME)
+        for k, v in enumerate(EXAMPLE_INCOME):
+            bh = (h - 50) * v / top
+            x = pad + k * bw + 8
+            d.add(Rect(x, 22, bw - 16, bh, fillColor=accent if k in low else line, strokeColor=None))
+            d.add(String(x + (bw - 16) / 2, 26 + bh, _money(v).replace(".00", ""), fontName="Helvetica",
+                         fontSize=8, fillColor=ink, textAnchor="middle"))
+            d.add(String(x + (bw - 16) / 2, 8, f"Month {k + 1}", fontName="Helvetica", fontSize=8,
+                         fillColor=muted, textAnchor="middle"))
+        y = 22 + (h - 50) * (EXAMPLE_ESSENTIALS + e["total_min"]) / top
+        d.add(Line(pad, y, w - pad, y, strokeColor=ink, strokeDashArray=[3, 3], strokeWidth=0.8))
+        return d
+
+    def on_page(canvas, doc):
+        canvas.saveState()
+        if doc.page == 1:
+            canvas.setFillColor(accent)
+            canvas.rect(0, letter[1] - 3.2 * inch, letter[0], 3.2 * inch, stroke=0, fill=1)
+            canvas.setFillColor(colors.white)
+            canvas.setFont("Helvetica-Bold", 34)
+            canvas.drawString(0.9 * inch, letter[1] - 1.7 * inch, "Steady Payoff — Guide")
+            canvas.setFont("Helvetica", 15)
+            canvas.drawString(0.9 * inch, letter[1] - 2.2 * inch, "Debt Payoff Planner for variable income")
+        else:
+            canvas.setFont("Helvetica", 8)
+            canvas.setFillColor(muted)
+            canvas.drawString(0.9 * inch, 0.55 * inch, "Steady Payoff — Guide")
+            canvas.drawRightString(letter[0] - 0.9 * inch, 0.55 * inch, f"Page {doc.page}")
+        canvas.restoreState()
 
     out = artifacts_dir() / f"task-{task.id}"
     out.mkdir(parents=True, exist_ok=True)
     path = out / GUIDE_FILE
-    st = getSampleStyleSheet()
-    flow = [Paragraph("Steady Payoff — Guide", st["Title"]),
-            Paragraph("Debt Payoff Planner for variable income", st["Heading3"]), PageBreak()]
-    for i, (title, paras) in enumerate(_guide_paragraphs()):
-        flow.append(Paragraph(title, st["Heading1"]))
-        for ptxt in paras:
-            flow += [Paragraph(ptxt, st["BodyText"]), Spacer(1, 8)]
-        if i < len(GUIDE_SECTIONS) - 1:
-            flow.append(PageBreak())
+    W = 6.7 * inch
+    flow = [Spacer(1, 2.9 * inch),
+            *head("Welcome"), *paras("Welcome"), Spacer(1, 10),
+            table([[Paragraph("<b>In the workbook</b>", cell), Paragraph("<b>In this guide</b>", cell)],
+                   [Paragraph("Debts, Income, Plan and Dashboard tabs, with EXAMPLE data to replace", cell),
+                    Paragraph("How to fill it in, how to choose a method, a worked example and the limits", cell)]],
+                  [W / 2, W / 2]),
+            Spacer(1, 16), *[Paragraph(t, small) for t in sec("Limits and disclaimers")[:1]], PageBreak(),
+            *head("How to use the workbook")]
+    steps = sec("How to use the workbook")
+    numbered = [t for t in steps if t[:2].rstrip(".").isdigit()]
+    if numbered:
+        flow.append(table([[Paragraph(f"<b>{n}</b>", cell_b), Paragraph(t.split(". ", 1)[-1], cell)]
+                           for n, t in enumerate(numbered, 1)], [0.4 * inch, W - 0.4 * inch], header=False))
+    flow += [Spacer(1, 8), *[Paragraph(t, small) for t in steps if t not in numbered], Spacer(1, 18),
+             *head("Avalanche vs. Snowball")]
+    av = sec("Avalanche vs. Snowball")
+    if len(av) >= 2:
+        flow.append(table([[Paragraph("", cell), Paragraph("<b>Avalanche</b>", cell), Paragraph("<b>Snowball</b>", cell)],
+                    [Paragraph("Pays first", cell_b), Paragraph("Highest APR", cell), Paragraph("Smallest balance", cell)],
+                    [Paragraph("Why", cell_b), Paragraph(av[0].split(". ", 1)[-1], cell),
+                     Paragraph(av[1].split(". ", 1)[-1], cell)]],
+                   [1.3 * inch, (W - 1.3 * inch) / 2, (W - 1.3 * inch) / 2]))
+    flow += [Spacer(1, 8), *[Paragraph(t, body) for t in av], PageBreak(),
+             *head("Planning for variable income"), *paras("Planning for variable income"), Spacer(1, 10),
+             KeepTogether([income_chart(), Paragraph(
+                 "EXAMPLE income. Green bars: the 3 lowest months, the ones the plan uses. Dashed line: essentials "
+                 f"+ minimum payments ({_money(EXAMPLE_ESSENTIALS + e['total_min'])} per month).", small)]),
+             Spacer(1, 18), *head("Worked example")]
+    we = sec("Worked example")
+    # A tabela sai do PRÓPRIO texto da seção ("Rótulo: valor."): uma fonte só, que a revisão confere.
+    rows, rest = [], []
+    for t in we[1:]:
+        parts = [x.strip() for x in t.replace(". ", ".|").split("|") if x.strip()]
+        if parts and all(": " in x for x in parts):
+            rows += [x.rstrip(".").split(": ", 1) for x in parts]
+        else:
+            rest.append(t)
+    flow += [*[Paragraph(t, body) for t in we[:1]], Spacer(1, 8)]
+    if rows:
+        flow.append(table([[Paragraph("<b>Number</b>", cell), Paragraph("<b>EXAMPLE value</b>", cell)]]
+                          + [[Paragraph(k, cell), Paragraph(v, cell)] for k, v in rows], [W * 0.55, W * 0.45]))
+    flow += [Spacer(1, 8), *[Paragraph(t, body) for t in rest], PageBreak(),
+             *head("Limits and disclaimers"), *paras("Limits and disclaimers")]
     SimpleDocTemplate(str(path), pagesize=letter, title="Steady Payoff — Guide", author="Steady AI Company",
-                      invariant=1).build(flow)
+                      leftMargin=0.9 * inch, rightMargin=0.9 * inch, topMargin=0.9 * inch, bottomMargin=0.9 * inch,
+                      invariant=1).build(flow, onFirstPage=on_page, onLaterPages=on_page)
     return {"result": {"note": "Guia gerado com os números dos dados de EXEMPLO; o quality_guardian deve revisá-lo.",
                        "sections": GUIDE_SECTIONS}, "notes": [], "files": [_file_record(path)]}
 

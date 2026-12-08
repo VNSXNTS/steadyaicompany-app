@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 28 – guia do Steady Payoff redesenhado]
+- Guia PDF com capa, passos numerados, tabela Avalanche × Snowball, gráfico da renda do exemplo (3 meses mais fracos em destaque, linha de essenciais + mínimos) e quadro de números; 4 páginas em vez de 7 quase vazias.
+- Exemplo: `EXAMPLE_ESSENTIALS` 1800 → 1500. Com 1800, essenciais + mínimos passavam da média dos 3 meses mais fracos e a sobra era $0; agora $285,67 e o plano aparece no exemplo (planilha e guia usam o mesmo valor).
+- A tabela do exemplo é montada a partir do texto da seção (fonte única), para a revisão continuar valendo.
+
 ## [Fase 27 – troca de senha pelo painel]
 - `POST /auth/password`: só pela sessão do painel (não pela chave de integração), com CSRF e a senha atual; erros de senha atual contam no mesmo bloqueio do login; senha nova com 12+ caracteres e diferente da atual; encerra todas as sessões da conta e devolve uma nova só para quem trocou; auditado sem registrar senha. Senha atual errada responde 400 (o painel trata 401 como sessão expirada e deslogaria).
 - Painel, Configurações: formulário "Trocar senha" com conferência local (tamanho, repetição, igual à atual).
