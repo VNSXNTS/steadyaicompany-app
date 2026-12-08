@@ -235,6 +235,12 @@ def authenticate(db: Session, email: str, password: str, ip: str) -> tuple[User,
         db.commit()
         audit_auth(db, "auth.password_rehashed", ip, email=user.email)
     purge_stale(db, now)
+    raw_token = new_session(db, user, now)
+    audit_auth(db, "auth.login_success", ip, email=user.email)
+    return user, raw_token
+
+
+def new_session(db: Session, user: User, now: int) -> str:
     raw_token = secrets.token_urlsafe(32)
     db.add(AuthSession(
         token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
@@ -242,8 +248,34 @@ def authenticate(db: Session, email: str, password: str, ip: str) -> tuple[User,
         expires_at=now + SESSION_TTL_SECONDS,
     ))
     db.commit()
-    audit_auth(db, "auth.login_success", ip, email=user.email)
-    return user, raw_token
+    return raw_token
+
+
+def change_password(db: Session, session_token: str, current: str, new: str, ip: str) -> str:
+    """Troca a senha de quem está logado. Exige a senha atual (com o mesmo bloqueio por tentativas do login),
+    encerra TODAS as sessões da conta e devolve uma sessão nova só para quem trocou."""
+    now = int(time.time())
+    session = db.get(AuthSession, hashlib.sha256(session_token.encode()).hexdigest())
+    user = db.get(User, session.user_id) if session else None
+    if user is None:
+        raise HTTPException(401, "Sessão inválida ou expirada")
+    ensure_login_allowed(db, ip, now, user.email)
+    if not verify_password(current, user.password_hash):
+        record_login_failure(db, ip, now, user.email)
+        audit_auth(db, "auth.password_change_failed", ip, email=user.email)
+        raise HTTPException(400, "Senha atual incorreta")  # 400: o painel trata 401 como sessão expirada e deslogaria
+    try:
+        validate_new_password(new)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if new == current:
+        raise HTTPException(400, "A senha nova precisa ser diferente da atual")
+    clear_login_failures(db, ip, user.email)
+    user.password_hash = hash_password(new)
+    db.commit()
+    revoked = revoke_sessions(db, user.id)
+    audit_auth(db, "auth.password_changed", ip, email=user.email, sessions_revoked=revoked)
+    return new_session(db, user, now)
 
 
 def set_session_cookie(response: Response, token: str) -> None:

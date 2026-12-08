@@ -1,6 +1,6 @@
 import hashlib
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.services.auth import (
     SESSION_TTL_SECONDS,
     audit_auth,
     authenticate,
+    change_password,
     clear_session_cookie,
     csrf_token_for,
     set_session_cookie,
@@ -65,3 +66,26 @@ def logout(
                        email=user.email if user else None)
     clear_session_cookie(response)
     return {"ok": True}
+
+
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
+@router.post("/password")
+def password_change(
+    body: PasswordChangeInput,
+    request: Request,
+    response: Response,
+    _: str = Depends(require_admin),
+    steady_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    """Troca de senha pelo painel. Só com sessão de usuário (não pela chave de integração) e com CSRF."""
+    if not steady_session:
+        raise HTTPException(403, "A troca de senha é feita pela sessão do painel")
+    token = change_password(db, steady_session, body.current_password, body.new_password,
+                            request.client.host if request.client else "unknown")
+    set_session_cookie(response, token)
+    return {"ok": True, "other_sessions_closed": True}

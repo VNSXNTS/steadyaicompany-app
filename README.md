@@ -42,6 +42,9 @@ Defina `OWNER_EMAIL`, `OWNER_PASSWORD` (mínimo 12 caracteres) e `POSTGRES_PASSW
   No Docker: `docker compose exec backend python -m app.cli ...`.
 - Ainda não existe tela de usuários nem troca de senha pelo painel.
 
+
+**Trocar a senha:** pelo painel, em Configurações → Trocar senha (pede a senha atual; ao trocar, as outras sessões são encerradas e esta continua). Pelo terminal: `python -m app.cli set-password <email>`.
+
 ## Painel
 Telas: Visão geral, Agentes, Tarefas, Comunicação, Experimentos, Aprovações, Produtos, Financeiro, Configurações. Arquivos gerados por ferramentas (ex.: planilha Steady Payoff) baixam pela tarefa; o servidor recusa o download se o arquivo mudou desde a geração (SHA-256). Testado só de forma automatizada nesta fase; teste manual no navegador ainda pendente.
 

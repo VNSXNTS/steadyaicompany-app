@@ -1,5 +1,10 @@
 # Changelog
 
+## [Fase 27 – troca de senha pelo painel]
+- `POST /auth/password`: só pela sessão do painel (não pela chave de integração), com CSRF e a senha atual; erros de senha atual contam no mesmo bloqueio do login; senha nova com 12+ caracteres e diferente da atual; encerra todas as sessões da conta e devolve uma nova só para quem trocou; auditado sem registrar senha. Senha atual errada responde 400 (o painel trata 401 como sessão expirada e deslogaria).
+- Painel, Configurações: formulário "Trocar senha" com conferência local (tamanho, repetição, igual à atual).
+- Testes: +7 no backend, +3 no painel.
+
 ## [Integração 2026-12-07 – peças que tinham ficado fora da main]
 - O servidor lê o `.env` sozinho (`app/core/dotenv.py`, sem dependência nova; trazido de `fix/env-autoload`): variável já definida no ambiente vence, valores vazios são ignorados, nada vai para log, `STEADY_SKIP_DOTENV=1` desliga.
 - Fase 14 (trazida de `feature/fase-14-landing-v2`): `steady_payoff_landing` (landing + reembolso + privacidade, em inglês dos EUA) e `review_landing` (checklist de 20 itens). Contagem de ferramentas: 28.
