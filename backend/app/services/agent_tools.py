@@ -11,8 +11,6 @@
 Uma tarefa só usa ferramenta se pedir explicitamente (`input.tool`); o roteiro do CEO continua como antes.
 Todo arquivo gerado fica em ARTIFACTS_DIR e é rastreável pela saída da tarefa (caminho relativo, bytes, sha256).
 """
-import hashlib
-import os
 import shutil
 import subprocess
 import tempfile
