@@ -9,13 +9,15 @@ Requisitos: Python 3.12+, Node 22+.
 # backend
 cd backend
 pip install -r requirements.txt
-OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-uma-senha-com-12-ou-mais-caracteres' python -m uvicorn app.main:app --port 8000
+python -m uvicorn app.main:app --port 8000   # lê o .env da raiz do repositório (ou backend/.env) sozinho
 # painel (outro terminal)
 cd frontend
 npm install
 npm run dev                      # http://localhost:5173, proxy para :8000
 ```
 Para servir o painel pelo backend: `npm run build` e abra http://localhost:8000. Entre com a conta do proprietário.
+
+Crie o `.env` copiando `.env.example` e preencha ao menos `OWNER_EMAIL` e `OWNER_PASSWORD` (12+ caracteres). O servidor lê o `.env` ao iniciar; variável já definida no terminal vence o arquivo, valores vazios são ignorados, e nada é registrado em log. `STEADY_SKIP_DOTENV=1` desliga a leitura.
 
 ## Com Docker (PostgreSQL)
 Defina `OWNER_EMAIL`, `OWNER_PASSWORD` (mínimo 12 caracteres) e `POSTGRES_PASSWORD` no `.env` e rode `docker compose up --build`. Painel em http://localhost:8000.
@@ -74,6 +76,10 @@ Workflows n8n e webhooks autenticados: `workflows/n8n/` e `docs/N8N.md`.
 
 ### Steady Payoff: planilha + guia + pacote (Fase 13)
 Peça ao CEO o roteiro `steady_payoff_release` (painel: Tarefas → Roteiro). Ele gera a planilha e o guia PDF, revisa os dois e monta `Steady-Payoff-Bundle.zip`. Para ligar o pacote a um produto, use o botão **Gerar pacote** na tela Produtos (ou `POST /products/{id}/release`, ou o roteiro com `params.product_id`); a mesma tela mostra o link **Baixar** (`GET /products/{id}/release`). Nada é publicado ou enviado a clientes sem sua aprovação.
+
+### Landing page do Steady Payoff (Fase 14)
+Em Agentes → Sales Manager → Nova tarefa, ferramenta `steady_payoff_landing`, entrada:
+`{"price_cents": 1900, "refund_days": 14, "business_name": "Sua Empresa", "contact_email": "suporte@seudominio.com", "checkout_url": "https://...", "updated_on": "2026-11-29"}` (valores de exemplo: preço, prazo e empresa são decisões suas; `checkout_url` é opcional). Depois, no Quality Guardian, `review_landing` com `{"product_task_id": <id da tarefa anterior>, "attested": {"professional_review": true, "test_purchase": true}}` só depois de você ter feito essas duas coisas. Nada é publicado.
 
 ## Relatórios financeiros
 Tela Financeiro → Relatório do período: resumo do período, PDF e CSV (resumo, vendas, despesas). Detalhes, fórmulas e limites em `docs/RELATORIOS.md`.

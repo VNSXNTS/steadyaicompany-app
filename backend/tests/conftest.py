@@ -3,6 +3,7 @@ import os
 import tempfile
 
 # Precisa vir antes de importar o app: o banco e as chaves são lidos no import.
+os.environ["STEADY_SKIP_DOTENV"] = "1"  # a suíte não herda o .env real do desenvolvedor
 _tmp = tempfile.mkdtemp()
 # TEST_DATABASE_URL (opt-in explícito) permite rodar a suíte em PostgreSQL. DATABASE_URL de propósito
 # NÃO é lido aqui: o fixture abaixo apaga todas as tabelas, e um DATABASE_URL real no shell seria destruído.

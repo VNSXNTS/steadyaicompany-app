@@ -1,5 +1,9 @@
 # Changelog
 
+## [Integração 2026-12-07 – peças que tinham ficado fora da main]
+- O servidor lê o `.env` sozinho (`app/core/dotenv.py`, sem dependência nova; trazido de `fix/env-autoload`): variável já definida no ambiente vence, valores vazios são ignorados, nada vai para log, `STEADY_SKIP_DOTENV=1` desliga.
+- Fase 14 (trazida de `feature/fase-14-landing-v2`): `steady_payoff_landing` (landing + reembolso + privacidade, em inglês dos EUA) e `review_landing` (checklist de 20 itens). Contagem de ferramentas: 28.
+
 ## [Fase 26 – lançamento na prática]
 - Aulas do Módulo 4 (criação do material) e do Módulo 5 (página no Lovable, mockups, Hotmart).
 - `launch_kit` aceita `complete_price_cents` (plano básico + plano completo com os bônus, que precisa custar mais) e traz os passos das aulas: bônus como complementos, ordem das referências dos mockups, erros comuns da IA, imagens em WebP com fundo transparente, área de membros "Baixe o material aqui", reembolso igual na página e na plataforma, um checkout por plano.

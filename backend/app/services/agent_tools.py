@@ -645,6 +645,58 @@ def release_bundle(db: Session, task: Task) -> dict:
 
 
 
+
+# ------------------------------------------------------------------------- Fase 14: landing + checklist
+def steady_payoff_landing(db: Session, task: Task) -> dict:
+    """Gera a landing page do Steady Payoff (inglês dos EUA) com política de reembolso e de privacidade. Preço, prazo
+    de reembolso, nome da empresa, e-mail e data vêm da tarefa; nada é inventado nem publicado."""
+    from app.services import landing
+    inp = task.input or {}
+    try:
+        params = landing.validate_params(inp)
+        site = landing.render_site(inp)
+    except landing.LandingError as e:
+        raise ToolError(str(e)) from e
+    out = artifacts_dir() / f"task-{task.id}" / "site"
+    out.mkdir(parents=True, exist_ok=True)
+    files = []
+    for name in landing.PAGES:
+        path = out / name
+        path.write_text(site[name], encoding="utf-8")
+        files.append(_file_record(path))
+    return {"result": {"params": params, "pages": list(landing.PAGES)},
+            "notes": ["Textos de política são MODELOS: peça revisão de um profissional qualificado antes de publicar.",
+                      "Nada foi publicado. Publicar a página e abrir o checkout exige a sua aprovação."],
+            "files": files}
+
+
+def review_landing(db: Session, task: Task) -> dict:
+    """Checklist de 20 itens da landing: 18 verificados no HTML e 2 que só passam com atestado do proprietário
+    (input.attested.professional_review e input.attested.test_purchase)."""
+    from app.services import landing
+    gen = _completed_with_file(db, (task.input or {}).get("product_task_id"), "steady_payoff_landing",
+                               "input.product_task_id")
+    records = gen.output["files"]
+    params = (gen.output.get("result") or {}).get("params") or {}
+    attested = (task.input or {}).get("attested")
+    attested = attested if isinstance(attested, dict) else {}
+    checks: list[dict] = []
+    files: dict[str, str] = {}
+    for rec in records:
+        try:
+            path = resolve_artifact(rec)
+        except ToolError as e:
+            checks.append({"name": f"arquivo {rec.get('path')}: existe e SHA-256 confere", "status": "fail",
+                           "detail": str(e)})
+            continue
+        files[path.name] = path.read_text(encoding="utf-8")
+    if checks:
+        return _verdict(checks, {"files": records})
+    items = landing.run_checklist(files, params, attested)
+    checks = [{"name": f"{i['id']:02d}. {i['name']}", "status": i["status"], "detail": i["detail"]} for i in items]
+    return _verdict(checks, {"files": records})
+
+
 TOOLS = {
     ("cfo", "financial_summary"): financial_summary,
     ("product_creator", "steady_payoff_xlsx"): steady_payoff_xlsx,
@@ -652,6 +704,8 @@ TOOLS = {
     ("product_creator", "steady_payoff_guide"): steady_payoff_guide,
     ("quality_guardian", "review_pdf"): review_pdf,
     ("product_creator", "release_bundle"): release_bundle,
+    ("sales_manager", "steady_payoff_landing"): steady_payoff_landing,
+    ("quality_guardian", "review_landing"): review_landing,
     ("strategy", "experiment_review"): experiment_review,
     ("sales_manager", "sales_report"): sales_report,
     ("competitor_analyst", "offer_comparison"): offer_comparison,
